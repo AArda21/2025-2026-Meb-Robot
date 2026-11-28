@@ -1,6 +1,6 @@
 # MEB Robot Simülatörü — Yol Haritası (gidişat çizelgesi)
 
-Son güncelleme: 28 Kasım 2026 · Sürüm: V4.9.0 → hedef V5.0
+Son güncelleme: 28 Kasım 2026 · Sürüm: V4.10.0 → hedef V5.0
 Bu dosya projenin ortak planıdır. Claude, Codex ve takım buradan ilerler.
 Bir maddeye başlarken **Kim** sütununa adını yaz. Bitirince durumu **✅** yap ve sürüm numarasını ekle.
 
@@ -27,13 +27,13 @@ Takım, robotunu ve kodunu sahaya çıkmadan simülatörde dener. Simülatördek
 
 | # | Eksik | Neden önemli | Kim | Durum |
 |---|---|---|---|---|
-| 0.1.1 | `void f(int &x)` referans parametre **sessizce yanlış**: derleniyor ama değişkeni değiştirmiyor | Kod hata vermeden farklı çalışıyor; en tehlikelisi | Claude | ⬜ |
-| 0.1.2 | `sprintf` yok | Seri ekrana biçimli yazı yazmada çok kullanılır | Claude | ⬜ |
-| 0.1.3 | İşaretçiler (`int *p`, `&a`, `*p`) derlenmiyor | Fonksiyondan çok değer döndürmek için kullanılır | Claude | ⬜ |
-| 0.1.4 | `class` derlenmiyor | Kütüphane tarzı kod (Motor sınıfı vb.) | Claude | ⬜ |
-| 0.1.5 | `SoftwareSerial` ve `Serial1..3` yok | Mega ↔ Nano haberleşmesi çoğu takımda böyle yapılır | — | ⬜ |
-| 0.1.6 | `attachInterrupt` yok sayılıyor | Teker enkoderi ve buton kesmesi kullanan kod çalışmaz | — | ⬜ |
-| 0.1.7 | `Wire` (I2C) yok | VL53L0X, TCS34725, MPU6050 gibi I2C sensörler | — | ⬜ |
+| 0.1.1 | `void f(int &x)` referans parametre **sessizce yanlış**: derleniyor ama değişkeni değiştirmiyor | Kod hata vermeden farklı çalışıyor; en tehlikelisi | Claude | ✅ V4.10 |
+| 0.1.2 | `sprintf` yok | Seri ekrana biçimli yazı yazmada çok kullanılır | Claude | ✅ V4.10 |
+| 0.1.3 | İşaretçiler (`int *p`, `&a`, `*p`) derlenmiyor | Fonksiyondan çok değer döndürmek için kullanılır | Claude | ✅ V4.10 |
+| 0.1.4 | `class` derlenmiyor | Kütüphane tarzı kod (Motor sınıfı vb.) | Claude | ✅ V4.10 |
+| 0.1.5 | `SoftwareSerial` ve `Serial1..3` yok | Mega ↔ Nano haberleşmesi çoğu takımda böyle yapılır | Claude | ✅ V4.10 |
+| 0.1.6 | `attachInterrupt` yok sayılıyor | Teker enkoderi ve buton kesmesi kullanan kod çalışmaz | Claude | ✅ V4.10 |
+| 0.1.7 | `Wire` (I2C) yok | VL53L0X, TCS34725, MPU6050 gibi I2C sensörler | Claude | 🔄 V4.10: kod çökmez, uyarı verir; sensör modelleri yok |
 
 ### 0.2 Kod sağlık kontrolü (Kontrol raporu)
 
@@ -41,24 +41,24 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 
 | # | Kontrol | Kim | Durum |
 |---|---|---|---|
-| 0.2.1 | "15 sn'de robot hiç kıpırdamadı / motorlara hiç güç gitmedi" | Claude | ⬜ |
-| 0.2.2 | `loop()`/`setup()` içinde yorum satırına alınmış büyük kod bloğu ("test modunda mı kaldı?") | Claude | ⬜ |
-| 0.2.3 | Tanımlanıp hiç çağrılmayan fonksiyonlar | Claude | ⬜ |
-| 0.2.4 | `setup()` sonsuza kadar bekliyor (başlangıç sensörü hiç tetiklenmiyor) | Claude | ⬜ |
+| 0.2.1 | "15 sn'de robot hiç kıpırdamadı / motorlara hiç güç gitmedi" | Claude | ✅ V4.10 |
+| 0.2.2 | `loop()`/`setup()` içinde yorum satırına alınmış büyük kod bloğu ("test modunda mı kaldı?") | Claude | ✅ V4.10 |
+| 0.2.3 | Tanımlanıp hiç çağrılmayan fonksiyonlar | Claude | ✅ V4.10 |
+| 0.2.4 | `setup()` sonsuza kadar bekliyor (başlangıç sensörü hiç tetiklenmiyor) | Claude | ✅ V4.10 |
 
 ### 0.3 Arayüz (telefon öncelikli)
 
 | # | Sorun | Kim | Durum |
 |---|---|---|---|
-| 0.3.1 | Saha'da maç başlamadan iki ayrı "▶ Başlat" düğmesi görünüyor (ikincisi aslında Duraklat) | Claude | ⬜ |
-| 0.3.2 | Robotlar ve Kontrol sekmeleri hep ilk profille (Yum Yum) açılıyor; sahadaki robotla açılmalı | Claude | ⬜ |
-| 0.3.3 | Robot araç çubuğundaki 8 düğme telefonda 3 satır kaplıyor → az kullanılanlar "Diğer" menüsüne | Claude | ⬜ |
-| 0.3.4 | Açıklama alanı tek satır, uzun açıklama kesiliyor | Claude | ⬜ |
-| 0.3.5 | Mekanik sayfası telefonda ~4600 px uzunluğunda: bölümler katlanabilir olmalı, üstte bölüme atlama düğmeleri olmalı | Claude | ⬜ |
-| 0.3.6 | Ayrıntılı modelde parça tablosu 160+ satır; görsel parçalar gizlenmeli (sadece sayısı gösterilmeli) | Claude | ⬜ |
-| 0.3.7 | "Robotunu tanıt" sihirbazında gövde yüksekliği "0.300000" görünüyor (yanlış parça + yuvarlama yok) | Claude | ⬜ |
-| 0.3.8 | İki robot da kırmızı olunca 3B'de hangisinin hangi takım olduğu anlaşılmıyor → robotların üstünde K/M rozeti | Claude | ⬜ |
-| 0.3.9 | Sekme simgesi (favicon) yok, her açılışta 404 | Claude | ⬜ |
+| 0.3.1 | Saha'da maç başlamadan iki ayrı "▶ Başlat" düğmesi görünüyor (ikincisi aslında Duraklat) | Claude | ✅ V4.10 |
+| 0.3.2 | Robotlar ve Kontrol sekmeleri hep ilk profille (Yum Yum) açılıyor; sahadaki robotla açılmalı | Claude | ✅ V4.10 |
+| 0.3.3 | Robot araç çubuğundaki 8 düğme telefonda 3 satır kaplıyor → az kullanılanlar "Diğer" menüsüne | Claude | ✅ V4.10 |
+| 0.3.4 | Açıklama alanı tek satır, uzun açıklama kesiliyor | Claude | ✅ V4.10 |
+| 0.3.5 | Mekanik sayfası telefonda ~4600 px uzunluğunda: bölümler katlanabilir olmalı, üstte bölüme atlama düğmeleri olmalı | Claude | ✅ V4.10 |
+| 0.3.6 | Ayrıntılı modelde parça tablosu 160+ satır; görsel parçalar gizlenmeli (sadece sayısı gösterilmeli) | Claude | ✅ V4.10 |
+| 0.3.7 | "Robotunu tanıt" sihirbazında gövde yüksekliği "0.300000" görünüyor (yanlış parça + yuvarlama yok) | Claude | ✅ V4.10 |
+| 0.3.8 | İki robot da kırmızı olunca 3B'de hangisinin hangi takım olduğu anlaşılmıyor → robotların üstünde K/M rozeti | Claude | ✅ V4.10 |
+| 0.3.9 | Sekme simgesi (favicon) yok, her açılışta 404 | Claude | ✅ V4.10 |
 | 0.3.10 | Kod editöründe renklendirme ve hata satırı vurgusu yok | — | ⬜ |
 | 0.3.11 | Telefonda 3B akıcılığı (ayrıntılı model 200 parça) ölçülmedi; düşük grafikte sadeleştirme | — | ⬜ |
 
@@ -66,7 +66,7 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 
 | # | Eksik | Kim | Durum |
 |---|---|---|---|
-| 0.4.1 | Tek yönlü kapakçıklar sadece görüntü: robot geri gidince yumurta çıkıyor (gerçekte çıkmaz) | Claude | ⬜ |
+| 0.4.1 | Tek yönlü kapakçıklar sadece görüntü: robot geri gidince yumurta çıkıyor (gerçekte çıkmaz) | Claude | ✅ V4.10 |
 | 0.4.2 | Ayıklayıcı yumurtayı bölmeye "ışınlıyor"; tokatın çarpması, sekmesi ve takılması yok | — | ⬜ |
 | 0.4.3 | 4 tekerli dönüşte 2B ile 3B farkı (Antalya PWM 100'de 63° ↔ 50°) | — | ⬜ |
 | 0.4.4 | Zayıf motorlu 4 tekerliler (TT, N20) kauçukla yerinde hiç dönemiyor: yanal sürtünme ve redüktör sürtünmesi ölçülmemiş | — | ⏸ video |
@@ -133,3 +133,4 @@ Yarışma tarihi netleşince bu tablo güncellenecek.
 - **V4.7:** Robotunu tanıt sihirbazı (Codex)
 - **V4.8.0:** Antalya robotunun 50 fotoğraftan ayrıntılı 3B modeli, oyun modu Mega kodu
 - **V4.9.0:** Yarışma videolarından 8 rakip robot tipi
+- **V4.10.0:** Faz 0 — referans/işaretçi parametreler (sessiz hata giderildi), `class`, `sprintf`/`dtostrf`, kartlar arası UART + `SoftwareSerial`, kesmeler; kod sağlık kontrolü (test modunda kalan kod, hiç çağrılmayan fonksiyon, takılan `setup()`); telefon arayüzü düzeltmeleri; fiziksel tek yönlü kapakçıklar (2B + 3B)

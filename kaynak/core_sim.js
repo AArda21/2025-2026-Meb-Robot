@@ -144,6 +144,15 @@ function calibYaw(rb, w, dt) {
   const v = (sd) => ((rb.wheelInfo[sd] || {}).rpm || 0) * 2 * Math.PI / 60 * rb.wheelR; const wk = (v('R') - v('L')) / rb.track;
   if (Math.abs(wk) < 0.05 || Math.sign(wk) * w >= Math.abs(wk)) return 0; return Math.sign(wk) * Math.min(-a, Math.abs(wk - w));
 }
+/* Tek yönlü kapakçık: d = yumurta merkezinin kapakçık düzleminden 'dışarı' yönündeki uzaklığı.
+   Yumurta tamamen içeri geçince (d < −(r + kalınlık/2)) 'içeride' işaretlenir ve o andan sonra kapakçıkla çarpışır (dışarı çıkamaz).
+   Tam geçmeden çarpışmayı açmak, kapakçığın içine gömülü yumurtayı sertçe itip robotu yalpalatıyordu. */
+function tekYonIceride(e, rb, p, d) {
+  const k = rb.team; e._ty = e._ty || {};
+  if (d < -(RULES.EGG_R + p.hx * 0.5 + 0.002)) e._ty[k] = true;
+  else if (d > RULES.EGG_R + p.hx + 0.01) e._ty[k] = false;
+  return !!e._ty[k];
+}
 class Match {
   constructor(opts) {
     this.opts = opts || {}; const S = this.opts.saha || {};
@@ -321,6 +330,7 @@ class Match {
       if (e.gone) continue; if (Math.abs(e.x - s.x) > (rb.radius || 0.3) + 0.03 || Math.abs(e.y - s.y) > (rb.radius || 0.3) + 0.03) continue;
       for (const wp of parts) {
         const p = wp.p; if (!p.solid || p.z0 >= RULES.EGG_H) continue; const dx = e.x - wp.wx, dy = e.y - wp.wy; if (dx * dx + dy * dy > (p.hx + p.hy + r) ** 2) continue;
+        if (p.tekYon) { const ct = Math.cos(s.th), st = Math.sin(s.th); if (!tekYonIceride(e, rb, p, dx * (ct * p.tekYon[0] - st * p.tekYon[1]) + dy * (st * p.tekYon[0] + ct * p.tekYon[1]))) continue; } /* dış taraftaki yumurta kapakçığı itip geçer */
         const lxx = wp.c * dx + wp.s * dy, lyy = -wp.s * dx + wp.c * dy; const qx = clamp(lxx, -p.hx, p.hx), qy = clamp(lyy, -p.hy, p.hy);
         const ddx = lxx - qx, ddy = lyy - qy; const dist = Math.hypot(ddx, ddy); if (dist >= r) continue;
         let nlx, nly, pen, cqx = qx, cqy = qy;

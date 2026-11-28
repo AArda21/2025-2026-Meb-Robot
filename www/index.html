@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='9' width='24' height='15' rx='4' fill='%23f2c200'/%3E%3Ccircle cx='9' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='23' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='16' cy='5' r='3' fill='%23d81f26'/%3E%3C/svg%3E">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MEB Robot V4.9.0</title>
+<title>MEB Robot V4.10.0</title>
 <style>
 /* VOICE: atölye defteri — sade, aydınlık, işe odaklı
    IDEA: robot yarışma masası; saha ortada, robot kartları yanında
@@ -101,11 +102,27 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
 .robot-sihirbaz::backdrop { background:#0a1521b8; }
 .robot-cizim { display:block; width:100%; max-width:620px; height:auto; border-radius:10px; margin:8px 0; }
 .robot-sihirbaz > .row:last-child { position:sticky; bottom:-16px; background:inherit; padding:8px 0; }
+  .msg:empty { display: none; }
+  #pDesc { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 0; height: auto; white-space: normal; }
+  /* Uzun sayfalarda katlanabilir bölümler ve bölüme atlama düğmeleri */
+  .bolum-bar { position: sticky; top: 52px; z-index: 4; display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px; margin-bottom: 4px; background: var(--bg); scrollbar-width: none; }
+  .bolum-bar::-webkit-scrollbar { display: none; }
+  .bolum-bar .chip { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; min-height: 34px; }
+  .card > h2.katla { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; user-select: none; }
+  .card > h2.katla::after { content: '▾'; color: var(--mute); font-size: 14px; transition: transform .15s; }
+  .card.kapali > h2.katla::after { transform: rotate(-90deg); }
+  .card.kapali > :not(h2) { display: none !important; }
+  .card.kapali > h2 { margin-bottom: 0; }
+  @media (prefers-reduced-motion: reduce) { .card > h2.katla::after { transition: none; } }
+  /* Robotlar: az kullanılan işlemler "Diğer" menüsünde (telefonda araç çubuğu 3 satır kaplıyordu) */
+  details.diger { position: relative; } details.diger > summary { list-style: none; cursor: pointer; } details.diger > summary::-webkit-details-marker { display: none; }
+  .diger-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+  .diger-menu .btn { justify-content: flex-start; text-align: left; width: 100%; }
 </style>
 </head>
 <body>
 <header>
-  <h1>MEB Robot <span class="ver">V4.9.0</span></h1>
+  <h1>MEB Robot <span class="ver">V4.10.0</span></h1>
   <button class="btn sm" id="bGuide" style="margin-left:6px" title="Rehber" aria-label="Rehber">?</button>
   <div class="hud"><span class="chip" id="hTime">0:00</span><span class="chip r" id="hRed">K 0</span><span class="chip b" id="hBlue">M 0</span></div>
 </header>
@@ -177,13 +194,15 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
     <div class="card">
       <div class="row" style="margin-top:0">
         <label class="f" style="flex:1 1 200px">Robot profili<select id="selProfile"></select></label>
-        <button class="btn sm" id="bNew">+ Yeni robot</button><button class="btn sm" id="bWizard">Robotunu tanıt</button><button class="btn sm" id="bDup">Çoğalt</button>
-        <button class="btn sm" id="bExport">Dışa aktar</button><label class="btn sm">İçe aktar<input type="file" id="fImport" accept=".json,.txt" hidden></label>
+        <button class="btn sm" id="bNew">+ Yeni robot</button><button class="btn sm" id="bWizard">Robotunu tanıt</button>
         <button class="btn sm" id="bUndo" title="Son değişikliği geri al">↶ Geri al</button>
-        <button class="btn sm" id="bDefaults" title="Uygulamadaki en güncel örnek robotları ekler">Hazır örnekler</button>
-        <button class="btn sm danger" id="bDel">Sil</button>
+        <details class="diger"><summary class="btn sm" aria-label="Diğer robot işlemleri">Diğer ▾</summary><div class="diger-menu">
+          <button class="btn sm" id="bDup">Çoğalt</button>
+          <button class="btn sm" id="bExport">Dosyaya kaydet (dışa aktar)</button><label class="btn sm">Dosyadan yükle (içe aktar)<input type="file" id="fImport" accept=".json,.txt" hidden></label>
+          <button class="btn sm" id="bDefaults" title="Uygulamadaki en güncel örnek robotları ekler">Hazır örnekleri ekle</button>
+          <button class="btn sm danger" id="bDel">Bu robotu sil</button></div></details>
       </div>
-      <div class="fields"><label class="f" style="flex:1 1 220px">Ad<input type="text" id="pName"></label><label class="f" style="flex:3 1 260px">Açıklama<input type="text" id="pDesc"></label></div>
+      <div class="fields"><label class="f" style="flex:1 1 220px">Ad<input type="text" id="pName"></label><label class="f" style="flex:3 1 260px">Açıklama<textarea id="pDesc" rows="2" style="resize:vertical"></textarea></label></div>
     </div>
     <div class="seg" id="seg"><button data-s="kod" class="on">Kod</button><button data-s="mekanik">Mekanik</button><button data-s="devre">Devre</button></div>
     <div id="secKod"></div>
@@ -352,7 +371,7 @@ const intKind = (m) => /long\s+long|u?int64_t/.test(m) ? 't' : /unsigned\s+long|
 const WRAPF = { t: '__i', U: '__wul', L: '__wl', B: '__wb', W: '__wu', I: '__wi' };
 const isIntType = (m) => /\b(int|long|short|byte|word|unsigned|size_t|u?int\d+_t)\b/.test(m) && !/\b(float|double)\b/.test(m);
 const GEN_BUILTINS = ['delay', 'delayMicroseconds', 'pulseIn', 'pulseInLong'];
-const GEN_METHODS = ['ping_cm', 'ping', 'ping_in', 'ping_median'];
+const GEN_METHODS = ['ping_cm', 'ping', 'ping_in', 'ping_median', 'readStringUntil', 'readString', 'parseInt', 'parseFloat'];
 
 function mask(src) {
   const lits = []; let out = '', i = 0;
@@ -393,6 +412,75 @@ function findStmtEnd(t, k) { // depth-0 ';'
   return t.length - 1;
 }
 
+
+/* C++ class → düz C: alanlar struct olur, metotlar "Sinif__metot(__self, ...)" fonksiyonlarına,
+   yapıcı "Sinif__init(__self, ...)" olur. Global nesnelerin yapıcıları setup() başında çağrılır (C++'ta setup'tan önce çalışır). */
+function flattenClasses(t, warnings) {
+  const classes = {}; const re = /(?<![\w.])class\s+(\w+)\s*(?::\s*(?:public|private|protected)?\s*\w+\s*)?\{/g; let m;
+  const out = []; let last = 0;
+  while ((m = re.exec(t))) {
+    const name = m[1], ob = t.indexOf('{', m.index + m[0].length - 1), cb = matchBracket(t, ob); if (cb < 0) continue;
+    let end = cb + 1; const semi = t.slice(end).match(/^\s*;/); if (semi) end += semi[0].length;
+    if (/:\s*(?:public|private|protected)?\s*\w+\s*\{$/.test(m[0])) warnings.push(`'${name}' sınıfı kalıtım kullanıyor: üst sınıfın metotları simülatörde yok.`);
+    let body = t.slice(ob + 1, cb).replace(/\b(public|private|protected)\s*:/g, '');
+    const C = { name, fields: [], inits: [], methods: [], ctors: [] }; let i = 0;
+    while (i < body.length) {
+      const rest = body.slice(i); const ws = rest.match(/^\s*/)[0].length; if (i + ws >= body.length) break; i += ws;
+      let j = i, d = 0; while (j < body.length) { const c = body[j]; if (c === '(') d++; else if (c === ')') d--; else if (d === 0 && (c === ';' || c === '{')) break; j++; }
+      const head = body.slice(i, j).trim();
+      if (body[j] === '{') { const e = matchBracket(body, j); const fb = body.slice(j + 1, e); let k = e + 1; const sm = body.slice(k).match(/^\s*;/); if (sm) k += sm[0].length;
+        const hm = head.match(/^([\s\S]*?)\b(~?\w+)\s*\(([^()]*)\)\s*(?:const\s*)?(?::([\s\S]*))?$/);
+        if (hm) { if (hm[2] === name) C.ctors.push({ params: hm[3], initList: hm[4] || '', body: fb }); else if (hm[2][0] !== '~') C.methods.push({ ret: hm[1].replace(/\b(virtual|inline|static)\b/g, '').trim() || 'void', name: hm[2], params: hm[3], body: fb }); }
+        i = k; continue; }
+      if (head && !/\(/.test(head)) { const dm = head.replace(/\b(static|const|volatile|mutable)\b/g, ' ').match(/^([\w\s*&<>]+?)\s+([\s\S]+)$/);
+        if (dm) for (const part of splitTop(dm[2])) { const pm = part.trim().match(/^[*&]?\s*(\w+)\s*((?:\[[^\]]*\])*)\s*(?:=\s*([\s\S]+))?$/); if (pm) { C.fields.push({ type: dm[1].trim(), name: pm[1], dims: pm[2] }); if (pm[3] !== undefined) C.inits.push(`__self.${pm[1]} = ${pm[3]};`); } } }
+      else if (head && /\(/.test(head)) { const pm = head.match(/\b(\w+)\s*\(/); if (pm && pm[1] !== name) C.protos = (C.protos || []).concat(pm[1]); }
+      i = j + 1;
+    }
+    classes[name] = C; out.push(t.slice(last, m.index)); out.push('\u0003' + name + '\u0003'); last = end;
+  }
+  if (!Object.keys(classes).length) return { t, setupInits: [] };
+  out.push(t.slice(last)); t = out.join('');
+  // Sınıf dışında tanımlanan metotlar: int Motor::iki() { ... }
+  t = t.replace(/(?<![\w.])([\w][\w\s*&]*?)\s+(\w+)::(~?\w+)\s*\(([^()]*)\)\s*(?:const\s*)?(?::([^{]*))?\{/g, (all, ret, cn, mn, params, il) => {
+    const C = classes[cn]; if (!C) return all; const ob = 0; return `\u0004${cn}\u0004${mn}\u0004${params}\u0004${il || ''}\u0004${ret}\u0004{`; });
+  t = t.replace(/(?<![\w.])(\w+)::(\w+)\s*\(([^()]*)\)\s*(?::([^{]*))?\{/g, (all, cn, mn, params, il) => classes[cn] && cn === mn ? `\u0004${cn}\u0004${mn}\u0004${params}\u0004${il || ''}\u0004void\u0004{` : all);
+  { let k; while ((k = t.indexOf('\u0004')) >= 0) { const parts = t.slice(k + 1).split('\u0004'); const [cn, mn, params, il, ret] = parts; const ob = t.indexOf('{', k + 1 + parts.slice(0, 5).join('\u0004').length); const cb = matchBracket(t, ob);
+    const C = classes[cn]; const fb = t.slice(ob + 1, cb); if (mn === cn) C.ctors.push({ params, initList: il, body: fb }); else C.methods.push({ ret: ret.trim(), name: mn, params, body: fb }); t = t.slice(0, k) + t.slice(cb + 1); } }
+  const memberRx = (C, shadow) => { const names = C.fields.map(f => f.name).filter(n => !shadow.has(n)); return names.length ? new RegExp(`(?<![\\w.$>])(${names.join('|')})\\b(?!\\s*\\()`, 'g') : null; };
+  const methodNames = (C) => C.methods.map(x => x.name).concat(C.protos || []);
+  const fixBody = (C, body, params) => { const shadow = new Set(splitTop(params).map(x => (x.split('=')[0].replace(/\[[^\]]*\]/g, '').trim().split(/[\s*&]+/).pop() || '')).filter(Boolean));
+    body = body.replace(/\bthis\s*->\s*/g, '__self.').replace(/\(\s*\*\s*this\s*\)\s*\./g, '__self.');
+    const rx = memberRx(C, shadow); if (rx) body = body.replace(rx, '__self.$1');
+    const mn = methodNames(C); if (mn.length) body = body.replace(new RegExp(`(?<![\\w.$>])(${mn.join('|')})\\s*\\(\\s*(\\)?)`, 'g'), (a, n, close) => `${C.name}__${n}(__self${close ? ')' : ', '}`);
+    return body; };
+  const flat = Object.values(classes).map(C => {
+    let s2 = `struct ${C.name} { ${C.fields.map(f => `${f.type} ${f.name}${f.dims};`).join(' ')} };\n`;
+    const ctors = C.ctors.length ? C.ctors : [{ params: '', initList: '', body: '' }];
+    for (const k of ctors) { const il = splitTop(k.initList || '').map(x => x.trim()).filter(Boolean).map(x => { const q = x.match(/^(\w+)\s*[({]([\s\S]*)[)}]$/); return q ? `__self.${q[1]} = ${q[2]};` : ''; }).join(' ');
+      s2 += `void ${C.name}__init(${C.name} __self${k.params.trim() && k.params.trim() !== 'void' ? ', ' + k.params : ''}) { ${C.inits.join(' ')} ${il} ${fixBody(C, k.body, k.params)} }\n`; }
+    for (const f of C.methods) s2 += `${f.ret} ${C.name}__${f.name}(${C.name} __self${f.params.trim() && f.params.trim() !== 'void' ? ', ' + f.params : ''}) {${fixBody(C, f.body, f.params)}}\n`;
+    return [C.name, s2]; });
+  for (const [cn, s2] of flat) t = t.replace('\u0003' + cn + '\u0003', s2);
+  // Nesne bildirimleri ve metot çağrıları
+  const inst = {}; const setupInits = [];
+  for (const cn of Object.keys(classes)) {
+    t = t.replace(new RegExp(`(?<![\\w.])${cn}\\s*\\*\\s*(\\w+)\\s*=\\s*&?\\s*(\\w+)\\s*;`, 'g'), (a, v, src) => { inst[v] = cn; return `${cn} ${v} = ${src};`; });
+    t = t.replace(new RegExp(`(?<![\\w.:])${cn}\\s+(?!__init|__)([^;(){}]+?(?:\\([^;{}]*\\))?(?:\\s*,\\s*\\w+\\s*(?:\\([^;{}]*\\))?)*)\\s*;`, 'g'), (a, decls, off, str) => {
+      const depth = (str.slice(0, off).match(/\{/g) || []).length - (str.slice(0, off).match(/\}/g) || []).length;
+      const res = []; for (const d of splitTop(decls)) { const q = d.trim().match(/^(\w+)\s*(\[[^\]]*\])?\s*(?:\(([\s\S]*)\))?$/); if (!q) return a; inst[q[1]] = cn;
+        if (q[2]) { res.push(`struct ${cn} ${q[1]}${q[2]};`); continue; }
+        res.push(`struct ${cn} ${q[1]};`); const call = `${cn}__init(${q[1]}${q[3] && q[3].trim() ? ', ' + q[3] : ''});`; if (depth > 0) res.push(call); else setupInits.push(call); }
+      return res.join(' '); });
+  }
+  const names = Object.keys(inst); if (names.length) {
+    t = t.replace(new RegExp(`(?<![\\w.$])(${names.join('|')})((?:\\s*\\[[^\\]]*\\])?)\\s*(?:\\.|->)\\s*(\\w+)\\s*\\(\\s*(\\)?)`, 'g'), (a, v, idx, mn, close) => { const C = classes[inst[v]]; if (!methodNames(C).includes(mn)) return a; return `${C.name}__${mn}(${v}${idx}${close ? ')' : ', '}`; });
+    t = t.replace(new RegExp(`(?<![\\w.$])(${names.join('|')})\\s*->`, 'g'), '$1.');
+  }
+  if (setupInits.length) { const sm = t.match(/void\s+setup\s*\(\s*\)\s*\{/); if (sm) t = t.replace(sm[0], sm[0] + ' ' + setupInits.join(' ')); else warnings.push('Global nesnelerin yapıcıları setup() bulunamadığı için çağrılmadı.'); }
+  return { t, setupInits };
+}
+
 function transpile(src) {
   let { code: t, lits } = mask(src.replace(/\r/g, ''));
   const warnings = [];
@@ -405,6 +493,8 @@ function transpile(src) {
     if (/^\s*#/.test(line)) { warnings.push('Yok sayılan satır: ' + line.trim()); return ''; }
     return line;
   }).join('\n');
+  // 1a) class → düz C
+  ({ t } = flattenClasses(t, warnings));
   // 1b) enum → sabitler; enum adları int gibi davranır
   const enumNames = [];
   t = t.replace(/(?<![\w.])enum\s+(?:class\s+)?(\w+)?\s*(?::\s*\w+\s*)?\{([^}]*)\}\s*(\w+)?\s*;/g, (all, name, body, varName) => {
@@ -438,7 +528,7 @@ function transpile(src) {
     let k; while ((k = t.indexOf(`__SARR_${sn}{`)) >= 0) { const o = k + `__SARR_${sn}`.length; const c = matchBracket(t, o); if (c < 0) break; const inner = t.slice(o + 1, c); const items = splitTop(inner).map(x => x.trim()).filter(Boolean).map(x => x.startsWith('{') ? `new ${sn}(${x.slice(1, -1)})` : x); t = t.slice(0, k) + '[' + items.join(', ') + ']' + t.slice(c + 1); }
   }
   // 2) Nesneler (Servo, NewPing)
-  t = t.replace(/(?<![\w.])(Servo|NewPing|Adafruit_NeoPixel)\s+(?=[A-Za-z_])([^;]+);/g, (all, cls, decl) => {
+  t = t.replace(/(?<![\w.])(Servo|NewPing|Adafruit_NeoPixel|SoftwareSerial)\s+(?=[A-Za-z_])([^;]+);/g, (all, cls, decl) => {
     const ds = splitTop(decl).map(d => { const m = d.trim().match(/^(\w+)\s*(?:\(([\s\S]*)\))?$/); return m ? `${m[1]} = new __CLS_${cls}(${m[2] || ''})` : d; });
     return `let ${ds.join(', ')};`;
   });
@@ -452,7 +542,7 @@ function transpile(src) {
   t = t.replace(/(?<![\w.])(?:float|double)\s*\(/g, 'Number(');
   t = t.replace(/(?<![\w.])(?:volatile|PROGMEM|register)\s+/g, '');
   // 5) Fonksiyon tanımları → generator
-  const funcs = [];
+  const funcs = [], refFuncs = [];
   const reDef = new RegExp(`(?<![\\w.])(${TYPES})\\s+(\\w+)\\s*\\(([^()]*)\\)\\s*(?:const\\s*)?\\{`, 'g');
   const defCount = {}; for (const m of t.matchAll(reDef)) defCount[m[2]] = (defCount[m[2]] || 0) + 1;
   const overloads = {};
@@ -461,6 +551,12 @@ function transpile(src) {
     const cp = convParams(params); let fname = name;
     if (defCount[name] > 1) { const n = cp ? cp.split(',').length : 0; const L = (overloads[name] = overloads[name] || []); const same = L.filter(o => o.n === n).length; fname = `${name}__a${n}` + (same ? '_' + same : ''); L.push({ n, f: fname, fl: /\b(float|double)\b/.test(params), st: /\bString\b|char\s*\*/.test(params) }); }
     funcs.push(name);
+    { /* referans (int &x) ve işaretçi (int *p) parametreleri: çağıranın değişkenine bağlanacak */
+      const refs = []; splitTop(params).forEach((x, i) => { const left = (x.split('=')[0] || '');
+        if (!/\b(int|long|short|byte|word|unsigned|float|double|bool|boolean|char|size_t|u?int\d+_t)\b/.test(left)) return;
+        const nm = left.replace(/\[[^\]]*\]/g, '').trim().split(/[\s*&]+/).pop();
+        if (/&/.test(left)) refs.push({ i, n: nm, ptr: false }); else if (/\*/.test(left) && !/\bchar\b/.test(left)) refs.push({ i, n: nm, ptr: true }); });
+      if (refs.length) refFuncs.push({ name, fname, refs }); }
     return `function* ${fname}(${cp}) {${isIntType(ty) ? '\u0002' + intKind(ty) : ''}`;
   });
   // 6) Prototipler
@@ -538,6 +634,28 @@ function transpile(src) {
       const o = k - 1; const c = matchBracket(t, o); const W = WRAPF[t[k + 1]] || '__i';
       let body = t.slice(k + 2, c).replace(/\breturn\s+([^;]+);/g, `return ${W}($1);`);
       t = t.slice(0, k) + body + t.slice(c);
+    }
+  }
+  // 11b) Referans ve işaretçi parametreler: gövdede x → x.v, çağrıda değişken {get v, set v} kutusuna sarılır
+  for (const R of refFuncs) {
+    if (R.fname !== R.name) { warnings.push(`'${R.name}' hem aşırı yüklenmiş hem referans/işaretçi parametreli: değişikliği çağırana yansımayabilir.`); continue; }
+    const hi = t.indexOf(`function* ${R.name}(`); if (hi < 0) continue;
+    const ob = t.indexOf('{', matchBracket(t, t.indexOf('(', hi))); const cb = matchBracket(t, ob); if (ob < 0 || cb < 0) continue;
+    let body = t.slice(ob + 1, cb);
+    for (const r of R.refs) {
+      if (r.ptr) body = body.replace(new RegExp(`\\*\\s*${r.n}\\b`, 'g'), (m, off, str) => { const pre = str.slice(0, off).replace(/\s+$/, ''); const c = pre.slice(-1); return (!c || /[(=,;{}+\-*/%!&|<>?:\[]/.test(c) || /\breturn$/.test(pre)) ? `${r.n}.v` : m; });
+      else body = body.replace(new RegExp(`(?<![\\w.$])${r.n}\\b(?!\\s*:)`, 'g'), `${r.n}.v`);
+    }
+    t = t.slice(0, ob + 1) + body + t.slice(cb);
+    const calls = []; let m; const re = new RegExp(`(?<![\\w.$])${R.name}\\s*\\(`, 'g');
+    while ((m = re.exec(t))) if (!/function\*\s*$/.test(t.slice(Math.max(0, m.index - 12), m.index))) calls.push(m.index);
+    for (const s0 of calls.reverse()) {
+      const o = t.indexOf('(', s0), c = matchBracket(t, o); if (c < 0) continue;
+      const args = splitTop(t.slice(o + 1, c));
+      for (const r of R.refs) { if (r.i >= args.length) continue; let a = args[r.i].trim();
+        if (r.ptr) { if (!a.startsWith('&')) continue; a = a.slice(1).trim(); }
+        args[r.i] = /^[A-Za-z_$][\w$]*(?:\s*(?:\.\s*\w+|\[[^\]]*\]))*$/.test(a) ? ` {get v(){return ${a}}, set v(__x){${a}=__x}}` : ` {v:(${a})}`; }
+      t = t.slice(0, o + 1) + args.join(',') + t.slice(c);
     }
   }
   // 12) Zaman tüketen çağrıları yield* ile sar
@@ -664,10 +782,12 @@ class Runtime {
   runUntil(simTime) {
     if (!this.prog || this.error) return; let guard = 0;
     try {
+      if (this.isr && this.isr.length && this.t <= simTime + 0.002) for (const q of this.isr) { const v = this.robot.readDigital(q.k, this); const edge = v !== q.last; const fire = q.mode === 1 ? edge : q.mode === 3 ? (edge && v) : q.mode === 2 ? (edge && !v) : (q.mode === 0 && !v); q.last = v;
+        if (fire) { const g = q.fn(); if (g && typeof g.next === 'function') { let n = 0, r; while (!(r = g.next()).done && n++ < 10000) if (typeof r.value === 'number' && r.value > 0.0005) this.warnOnce('isr_delay', 'Kesme fonksiyonunda delay() var: gerçek Arduino\'da kesme içinde delay() çalışmaz, kodu kilitler.'); } this.isrN = (this.isrN || 0) + 1; } }
       while (this.t <= simTime && guard++ < 200000) {
         if (!this.gen) { this.inSetup = this.phase === 'setup'; this.gen = this.inSetup ? this.prog.setup() : this.prog.loop(); this.phase = 'loop'; this.loopStart = this.t; this.t += 3e-6; }
         const r = this.gen.next();
-        if (r.done) { this.gen = null; const dur = this.t - this.loopStart; const L = this.loopStats; if (this.inSetup) L.setup = dur; else { L.n++; L.sum += dur; L.max = Math.max(L.max, dur); L.last = dur; } continue; }
+        if (r.done) { this.gen = null; const dur = this.t - this.loopStart; const L = this.loopStats; if (this.inSetup) { L.setup = dur; this.setupDone = true; } else { L.n++; L.sum += dur; L.max = Math.max(L.max, dur); L.last = dur; } continue; }
         if (typeof r.value === 'number' && r.value > 0) this.t += r.value;
       }
     } catch (e) { this.error = e; const ln = errLine(e); this.out(`✖ Çalışma hatası${ln ? ' (satır ~' + ln + ')' : ''}: ${trError(e.message)}`); }
@@ -689,8 +809,19 @@ class Runtime {
     const fmt = (v, a) => {
       if (typeof v === 'boolean') return v ? '1' : '0';
       if (typeof v === 'number') { if (a === undefined) return Number.isInteger(v) ? String(v) : v.toFixed(2); if (Number.isInteger(v) && [2, 8, 10, 16].includes(a)) return (v >>> 0).toString(a).toUpperCase(); return v.toFixed(a); }
+      if (Array.isArray(v)) return cstr(v);
       return String(v);
     };
+    /* char dizisi (char buf[20]) JS'de sayı dizisi: 0'a kadar olan karakterler metindir */
+    const cstr = (v) => { if (!Array.isArray(v)) return String(v ?? ''); let o = ''; for (const c of v) { if (!c) break; o += typeof c === 'number' ? String.fromCharCode(c) : String(c); } return o; };
+    const cput = (buf, str, n) => { if (!Array.isArray(buf)) return str; const L = Math.min(str.length, (n ?? buf.length) - 1); if (str.length >= buf.length && n == null) rt.warnOnce('tasma_buf', `sprintf/strcpy: ${str.length + 1} karakterlik metin ${buf.length} karakterlik diziye sığmıyor. Gerçek Arduino'da bu bellek taşması (rastgele çökme) yapar.`); for (let i = 0; i < L; i++) buf[i] = str.charCodeAt(i); if (L >= 0 && L < buf.length) buf[L] = 0; return L; };
+    const cformat = (f, args) => { let i = 0; return cstr(f).replace(/%([-0 +#]*)(\d*)(?:\.(\d+))?(l{0,2}|h)?([diuxXcsfp%])/g, (all, fl, w, pr, len, ty) => {
+      if (ty === '%') return '%'; let v = args[i++], o;
+      if (ty === 'f') { rt.warnOnce('sprintf_f', "Arduino'da sprintf %f desteklemez, yerine '?' yazar. Ondalıklı sayı için dtostrf() kullan."); o = '?'; }
+      else if (ty === 's') o = cstr(v); else if (ty === 'c') o = String.fromCharCode(+v || 0);
+      else if (ty === 'x' || ty === 'X') { o = ((+v | 0) >>> 0).toString(16); if (ty === 'X') o = o.toUpperCase(); }
+      else if (ty === 'u') o = String((+v | 0) >>> 0); else { const n = Math.trunc(+v || 0); o = String(len === 'l' || len === 'll' ? n : ((n << 16) >> 16)); }
+      const W = +w || 0; if (o.length < W) o = fl.includes('-') ? o.padEnd(W) : (fl.includes('0') && ty !== 's' ? (o[0] === '-' ? '-' + o.slice(1).padStart(W - 1, '0') : o.padStart(W, '0')) : o.padStart(W)); return o; }); };
     class Servo {
       constructor() { this.key = null; this.a = 90; }
       attach(p) { this.key = P(p); rt.servoAttached = true; rt.track(this.key, 'servo'); if (!rb.servos.some(s => s.pin === this.key)) rt.warnOnce('srv' + this.key, `Servo ${keyLabel(this.key, rb.boards)} pinine bağlandı ama devrede bu pinde servo yok.`); }
@@ -730,8 +861,11 @@ class Runtime {
       __wul(v) { if (typeof v !== 'number' || !isFinite(v)) return v; const x = Math.trunc(v); return x >= 0 && x <= 4294967295 ? x : (x >>> 0); },
       __wb(v) { if (typeof v !== 'number' || !isFinite(v)) return v; const x = Math.trunc(v); if (x >= 0 && x <= 255) return x; const w = ((x % 256) + 256) % 256; rt.warnOnce('ovf_byte', `byte taşması: ${x} → Arduino'da ${w} olur (0…255).`); return w; },
       __arr(...d) { const mk = (k) => k >= d.length - 1 ? new Array(+d[k]).fill(0) : Array.from({ length: +d[k] }, () => mk(k + 1)); return mk(0); },
-      strlen: (s) => String(s ?? '').length, strcmp: (a, b) => { a = String(a); b = String(b); return a < b ? -1 : a > b ? 1 : 0; }, strncmp: (a, b, n) => { a = String(a).slice(0, n); b = String(b).slice(0, n); return a < b ? -1 : a > b ? 1 : 0; },
-      atoi: (s) => parseInt(s, 10) || 0, atol: (s) => parseInt(s, 10) || 0, atof: (s) => parseFloat(s) || 0,
+      sprintf: (buf, f, ...a) => cput(buf, cformat(f, a)), snprintf: (buf, n, f, ...a) => { const o = cformat(f, a); cput(buf, o, n); return o.length; },
+      dtostrf: (v, w, p, buf) => { let o = (+v).toFixed(p); if (o.length < Math.abs(w)) o = w < 0 ? o.padEnd(-w) : o.padStart(w); cput(buf, o); return buf; },
+      strcpy: (d, s2) => { cput(d, cstr(s2)); return d; }, strcat: (d, s2) => { cput(d, cstr(d) + cstr(s2)); return d; },
+      strlen: (s) => cstr(s).length, strcmp: (a, b) => { a = cstr(a); b = cstr(b); return a < b ? -1 : a > b ? 1 : 0; }, strncmp: (a, b, n) => { a = cstr(a).slice(0, n); b = cstr(b).slice(0, n); return a < b ? -1 : a > b ? 1 : 0; },
+      atoi: (s) => parseInt(cstr(s), 10) || 0, atol: (s) => parseInt(cstr(s), 10) || 0, atof: (s) => parseFloat(cstr(s)) || 0,
       isDigit: (c) => /^[0-9]$/.test(String.fromCharCode(typeof c === 'number' ? c : 0) || '') || /^[0-9]$/.test(c), isAlpha: (c) => /^[A-Za-z]$/.test(typeof c === 'number' ? String.fromCharCode(c) : c), isSpace: (c) => /^\s$/.test(typeof c === 'number' ? String.fromCharCode(c) : c),
       toupper: (c) => typeof c === 'number' ? String.fromCharCode(c).toUpperCase().charCodeAt(0) : String(c).toUpperCase(), tolower: (c) => typeof c === 'number' ? String.fromCharCode(c).toLowerCase().charCodeAt(0) : String(c).toLowerCase(),
       radians: (d) => d * Math.PI / 180, degrees: (r) => r * 180 / Math.PI, analogReference() { }, DEFAULT: 1, INTERNAL: 3, EXTERNAL: 0,
@@ -772,20 +906,50 @@ class Runtime {
       bitRead: (v, b) => (v >> b) & 1, bitWrite: (v, b, x) => x ? v | (1 << b) : v & ~(1 << b), bit: b => 1 << b,
       lowByte: v => v & 0xff, highByte: v => (v >> 8) & 0xff,
       tone() { }, noTone() { }, interrupts() { }, noInterrupts() { },
-      attachInterrupt() { rt.warnOnce('intr', 'attachInterrupt simülatörde desteklenmiyor (yok sayıldı).'); }, detachInterrupt() { }, digitalPinToInterrupt: p => p,
+      /* Kesmeler: her fizik adımında (1 ms) pin okunur, kenar yakalanınca kesme fonksiyonu araya girer.
+         Kesme numarası ↔ pin: Uno/Nano 0→D2 1→D3; Mega 0→2 1→3 2→21 3→20 4→19 5→18 */
+      digitalPinToInterrupt(p) { const n = typeof p === 'number' ? p : boardPinNum(p, board.tip); const L = board.tip === 'Mega' ? [2, 3, 21, 20, 19, 18] : [2, 3]; const i = L.indexOf(n); if (i < 0) rt.warnOnce('nointr' + n, `${B.ad} kartında D${n} pini kesme (interrupt) desteklemez. Kesme pinleri: ${L.map(x => 'D' + x).join(', ')}.`); return i; },
+      attachInterrupt(no, fn, mode) { const L = board.tip === 'Mega' ? [2, 3, 21, 20, 19, 18] : [2, 3]; const pin = L[no]; if (pin == null) { rt.warnOnce('intno' + no, `attachInterrupt: ${no} numaralı kesme bu kartta yok.`); return; }
+        const k = P(pin); rt.track(k, 'digitalRead'); rt.isr = (rt.isr || []).filter(x => x.no !== no); rt.isr.push({ no, k, fn, mode: mode ?? 1, last: rb.readDigital(k, rt) }); },
+      detachInterrupt(no) { rt.isr = (rt.isr || []).filter(x => x.no !== no); },
+
     };
     for (let i = 0; i < B.nA; i++) api['A' + i] = B.A0 + i;
-    const mkSerial = (name) => ({
-      begin(baud) { if (name === 'Serial') { rt.serialOn = true; rt.baud = +baud || 9600; } }, end() { }, available() { return 0; }, read() { return -1; }, peek() { return -1; }, setTimeout() { },
+    /* UART: TX pininden çıkan bayt, kart_baglantilari ile bağlı öbür kartın aynı tele bağlı RX pinindeki porta baud hızında ulaşır.
+       Alıcı tamponu 64 bayt (taşarsa kaybolur), baud uyuşmazsa bozuk gelir. */
+    rt.ports = rt.ports || [];
+    const UART_PINS = board.tip === 'Mega' ? { Serial: [0, 1], Serial1: [19, 18], Serial2: [17, 16], Serial3: [15, 14] } : { Serial: [0, 1] };
+    const mkSerial = (name, rxPin, txPin) => { const pp = UART_PINS[name] || [rxPin, txPin]; const port = {
+      _rx: P(pp[0]), _txk: P(pp[1]), _q: [], _on: false, _baud: 9600, _to: 1000, _name: name,
+      _deliver(str) { if (!this._on) return; const g = rb.links && rb.links.get(this._txk); if (!g) { if (name !== 'Serial' && rb.boards.length > 1) rt.warnOnce('uart_tel' + this._txk, `${name} ile veri gönderiliyor ama TX pini (${keyLabel(this._txk, rb.boards)}) başka karta bağlı değil. Devre → kartlar arası tellere ekle.`); return; } let t0 = Math.max(rt.t, this._txFree || 0); const per = 10 / this._baud;
+        for (const o of g) { if (o === this._txk) continue; const ort = rb.rtOf(o); const dst = ort && (ort.ports || []).find(q => q._rx === o); if (!dst) continue;
+          if (!dst._on) { rt.warnOnce('uart_kapali' + o, `${name} ile gönderilen veri ${keyLabel(o, rb.boards)} pinine ulaşıyor ama o kartta ${dst._name}.begin() çağrılmamış: veri kayboluyor.`); continue; }
+          const bozuk = dst._baud !== this._baud; if (bozuk) rt.warnOnce('uart_baud' + o, `Baud uyuşmuyor: ${name} ${this._baud}, karşı kartın ${dst._name} portu ${dst._baud}. Gelen veri bozuk olur.`);
+          let t = t0; for (let i = 0; i < str.length; i++) { t += per; let c = str.charCodeAt(i) & 255; if (bozuk) c = (c * 7 + 0x55) & 255;
+            const bekleyen = dst._q.filter(x => x.t > (dst._readT || 0)).length; if (bekleyen >= 64) { ort.warnOnce('uart_tasma' + o, `${dst._name} alıcı tamponu (64 bayt) taştı: okunmayan veri kayboldu. Karşı kart daha sık okumalı ya da daha az göndermeli.`); continue; }
+            dst._q.push({ t, c }); } }
+        this._txFree = t0 + str.length * per; },
+      _ready() { this._readT = rt.t; let n = 0; for (const x of this._q) if (x.t <= rt.t) n++; return n; },
+      begin(baud) { this._on = true; this._baud = +baud || 9600; if (name === 'Serial') { rt.serialOn = true; rt.baud = this._baud; } }, end() { this._on = false; },
+      available() { return this._ready(); }, read() { if (!this._ready()) return -1; return this._q.shift().c; }, peek() { return this._ready() ? this._q[0].c : -1; }, setTimeout(ms) { this._to = +ms || 0; },
+      listen() { return true; }, isListening() { return true; }, overflow() { return false; },
+      *readStringUntil(term) { const tc = typeof term === 'number' ? term : String(term).charCodeAt(0); let out = '', bas = rt.t; while (rt.t - bas < this._to / 1000) { if (this._ready()) { const c = this._q.shift().c; if (c === tc) return out; out += String.fromCharCode(c); bas = rt.t; } else yield 0.0005; } return out; },
+      *readString() { let out = '', bas = rt.t; while (rt.t - bas < this._to / 1000) { if (this._ready()) { out += String.fromCharCode(this._q.shift().c); bas = rt.t; } else yield 0.0005; } return out; },
+      *parseInt() { let out = '', bas = rt.t, basla = false; while (rt.t - bas < this._to / 1000) { if (this._ready()) { const ch = String.fromCharCode(this._q[0].c); if (/[0-9]/.test(ch) || (!basla && ch === '-')) { out += ch; basla = true; this._q.shift(); bas = rt.t; } else if (basla) break; else this._q.shift(); } else yield 0.0005; } return parseInt(out) || 0; },
+      *parseFloat() { let out = '', bas = rt.t, basla = false; while (rt.t - bas < this._to / 1000) { if (this._ready()) { const ch = String.fromCharCode(this._q[0].c); if (/[0-9.]/.test(ch) || (!basla && ch === '-')) { out += ch; basla = true; this._q.shift(); bas = rt.t; } else if (basla) break; else this._q.shift(); } else yield 0.0005; } return parseFloat(out) || 0; },
       // Gerçek Arduino: 64 baytlık gönderme tamponu dolunca print() bekler (9600 baud ≈ 1 ms/karakter)
       flush() { const rate = (rt.baud || 9600) / 10; const q = Math.max(0, (rt.txQ || 0) - (rt.t - (rt.txT ?? rt.t)) * rate); if (q > 0) { cost(q / rate); rt.txBlock = (rt.txBlock || 0) + q / rate; } rt.txQ = 0; rt.txT = rt.t; },
       _tx(str) { if (name !== 'Serial' || !rt.serialOn) return; const n = unescape(encodeURIComponent(str)).length; const rate = (rt.baud || 9600) / 10;
         let q = Math.max(0, (rt.txQ || 0) - (rt.t - (rt.txT ?? rt.t)) * rate) + n; if (q > 64) { const w = (q - 64) / rate; cost(w); rt.txBlock = (rt.txBlock || 0) + w; q = 64; } rt.txQ = q; rt.txT = rt.t;
         if ((rt.txBlock || 0) > 0.05 && rt.t > 2 && rt.txBlock / rt.t > 0.08) rt.warnOnce('serial_yavas', `Serial.print kodunu yavaşlatıyor: ${rt.baud || 9600} baud'da yazdırmak zamanın %${Math.round(rt.txBlock / rt.t * 100)}'ini alıyor (robot bu sürede sensörlere bakamaz). Yarışmada Serial yazdırmalarını kaldır` + ((rt.baud || 9600) < 115200 ? ' ya da Serial.begin(115200) kullan.' : ' ya da azalt.')); },
-      print(v, a) { const s = fmt(v, a); rt.print(s); cost(5e-6); this._tx(s); }, println(v, a) { const s = (v === undefined ? '' : fmt(v, a)) + '\r\n'; rt.print(s.slice(0, -2) + '\n'); cost(5e-6); this._tx(s); },
-      write(v) { const s = typeof v === 'number' ? String.fromCharCode(v) : String(v); rt.print(s); this._tx(s); }, [Symbol.toPrimitive]: () => 1,
-    });
+      print(v, a) { const s = fmt(v, a); rt.print(s); cost(5e-6); this._tx(s); this._deliver(s); }, println(v, a) { const s = (v === undefined ? '' : fmt(v, a)) + '\r\n'; rt.print(s.slice(0, -2) + '\n'); cost(5e-6); this._tx(s); this._deliver(s); },
+      write(v) { const s = typeof v === 'number' ? String.fromCharCode(v & 255) : String(v); if (name === 'Serial') rt.print(s); this._tx(s); this._deliver(s); return s.length; }, [Symbol.toPrimitive]: () => 1,
+    }; rt.ports.push(port); return port; };
     api.Serial = mkSerial('Serial'); if (board.tip === 'Mega') { api.Serial1 = mkSerial('Serial1'); api.Serial2 = mkSerial('Serial2'); api.Serial3 = mkSerial('Serial3'); }
+    api.__CLS_SoftwareSerial = function (rx, tx) { return mkSerial('SoftwareSerial', rx, tx); };
+    /* I2C: henüz sensör modeli yok; bağlı cihaz yokmuş gibi davranır (endTransmission 2 = adres yanıt vermedi) */
+    const i2cUyar = () => rt.warnOnce('i2c', 'I2C (Wire) sensörleri henüz simüle edilmiyor: kod çalışır ama cihaz yanıt vermez (endTransmission() 2 döner, requestFrom() 0 bayt).');
+    api.Wire = { begin() { i2cUyar(); }, setClock() { }, beginTransmission() { i2cUyar(); }, write() { return 1; }, endTransmission() { return 2; }, requestFrom() { i2cUyar(); return 0; }, available() { return 0; }, read() { return -1; }, onReceive() { }, onRequest() { } };
     return api;
   }
 }
@@ -839,7 +1003,9 @@ class Robot {
       z0: cm(p.z0 ?? 0), z1: cm(p.z1 ?? 5), ang: (p.aci || 0) * Math.PI / 180, color: p.renk || '#6b7280', shape: p.sekil || 'kutu',
       servoPin: pin(p.servo_pin), pivot: p.pivot ? [cm(p.pivot[0]), cm(p.pivot[1])] : null, angOff: p.aci_ofset || 0, dir: p.yon ?? 1, len: cm(p.uzunluk), solid: p.kati ?? true,
       /* görsel ayrıntı: fiziğe/çarpışmaya girmez, 3B'de tam opak çizilir; eksen: silindirin yönü (x/y/z); malzeme: metal, plastik, kaucuk, led, pcb */
-      gorsel: !!p.gorsel, axis: p.eksen || 'z', mat: p.malzeme || null, ...(p.gorsel ? { solid: false } : {}),
+      gorsel: !!p.gorsel, axis: p.eksen || 'z', mat: p.malzeme || null,
+      /* tek_yon: [x, y] robot ekseninde 'dışarı' yönü. Yumurta dışarıdan gelirken parçadan geçer, içeri girdikten sonra dışarı çıkamaz (tek yönlü kapakçık) */
+      tekYon: Array.isArray(p.tek_yon) ? (() => { const L = Math.hypot(+p.tek_yon[0] || 0, +p.tek_yon[1] || 0) || 1; return [(+p.tek_yon[0] || 0) / L, (+p.tek_yon[1] || 0) / L]; })() : null, ...(p.gorsel ? { solid: false } : {}),
     }));
     const auto = [];
     for (const ax of this.axles) for (const sy of [1, -1]) auto.push({ name: (sy > 0 ? 'Sol' : 'Sağ') + (this.axles.length > 1 ? (ax > this.wheelX ? ' ön' : ' arka') : '') + ' teker', x: ax, y: sy * this.track / 2, hx: this.wheelR, hy: this.wheelW / 2, z0: 0, z1: this.wheelR * 2, ang: 0, color: '#1f2937', auto: 'wheel', solid: true });
@@ -1124,6 +1290,15 @@ function calibYaw(rb, w, dt) {
   const v = (sd) => ((rb.wheelInfo[sd] || {}).rpm || 0) * 2 * Math.PI / 60 * rb.wheelR; const wk = (v('R') - v('L')) / rb.track;
   if (Math.abs(wk) < 0.05 || Math.sign(wk) * w >= Math.abs(wk)) return 0; return Math.sign(wk) * Math.min(-a, Math.abs(wk - w));
 }
+/* Tek yönlü kapakçık: d = yumurta merkezinin kapakçık düzleminden 'dışarı' yönündeki uzaklığı.
+   Yumurta tamamen içeri geçince (d < −(r + kalınlık/2)) 'içeride' işaretlenir ve o andan sonra kapakçıkla çarpışır (dışarı çıkamaz).
+   Tam geçmeden çarpışmayı açmak, kapakçığın içine gömülü yumurtayı sertçe itip robotu yalpalatıyordu. */
+function tekYonIceride(e, rb, p, d) {
+  const k = rb.team; e._ty = e._ty || {};
+  if (d < -(RULES.EGG_R + p.hx * 0.5 + 0.002)) e._ty[k] = true;
+  else if (d > RULES.EGG_R + p.hx + 0.01) e._ty[k] = false;
+  return !!e._ty[k];
+}
 class Match {
   constructor(opts) {
     this.opts = opts || {}; const S = this.opts.saha || {};
@@ -1301,6 +1476,7 @@ class Match {
       if (e.gone) continue; if (Math.abs(e.x - s.x) > (rb.radius || 0.3) + 0.03 || Math.abs(e.y - s.y) > (rb.radius || 0.3) + 0.03) continue;
       for (const wp of parts) {
         const p = wp.p; if (!p.solid || p.z0 >= RULES.EGG_H) continue; const dx = e.x - wp.wx, dy = e.y - wp.wy; if (dx * dx + dy * dy > (p.hx + p.hy + r) ** 2) continue;
+        if (p.tekYon) { const ct = Math.cos(s.th), st = Math.sin(s.th); if (!tekYonIceride(e, rb, p, dx * (ct * p.tekYon[0] - st * p.tekYon[1]) + dy * (st * p.tekYon[0] + ct * p.tekYon[1]))) continue; } /* dış taraftaki yumurta kapakçığı itip geçer */
         const lxx = wp.c * dx + wp.s * dy, lyy = -wp.s * dx + wp.c * dy; const qx = clamp(lxx, -p.hx, p.hx), qy = clamp(lyy, -p.hy, p.hy);
         const ddx = lxx - qx, ddy = lyy - qy; const dist = Math.hypot(ddx, ddy); if (dist >= r) continue;
         let nlx, nly, pen, cqx = qx, cqy = qy;
@@ -1527,6 +1703,18 @@ function staticChecks(profile) {
   const out = []; const add = (cat, level, txt) => out.push({ cat, level, txt });
   let rb; try { rb = new Robot(profile, 'red', { robots: [], eggs: [], zoneOf: () => null }); rb.reset({ x: 1, y: 1, th: 0 }); } catch (e) { add('Genel', 'err', 'Profil okunamadı: ' + e.message); return { items: out }; }
   const cmS = (v) => (v * 100).toFixed(1) + ' cm';
+  // --- Kod sağlığı: test modunda kalmış kod, hiç çağrılmayan fonksiyonlar ---
+  for (const b of (profile.kartlar || [])) { const raw = String(b.kod || '');
+    const govde = (ad) => { const m = raw.match(new RegExp(`void\\s+${ad}\\s*\\(\\s*\\)\\s*\\{`)); if (!m) return ''; let d = 0, i = m.index + m[0].length - 1; for (; i < raw.length; i++) { if (raw[i] === '{') d++; else if (raw[i] === '}' && --d === 0) break; } return raw.slice(m.index + m[0].length, i); };
+    for (const ad of ['setup', 'loop']) { const g = govde(ad); if (!g) continue;
+      const yorumlu = []; for (const c of g.matchAll(/\/\*[\s\S]*?\*\//g)) yorumlu.push(...c[0].split('\n')); for (const c of g.matchAll(/^\s*\/\/(.*)$/gm)) yorumlu.push(c[1]);
+      const kodSatiri = yorumlu.filter(x => /[;{}]\s*$|\w+\s*\([^)]*\)\s*;/.test(x)).length;
+      const canli = g.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').split('\n').filter(x => /\S/.test(x) && /[;{}]/.test(x)).length;
+      if (kodSatiri >= 6 && kodSatiri > canli) add('Kod', 'warn', `[${b.id}] ${ad}() içinde ${kodSatiri} satır kod yorum satırına alınmış, çalışan ise sadece ${canli} satır. Kod test modunda mı kaldı? Yarışmadan önce oyun kodunu açtığından emin ol.`); }
+    const src0 = raw.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"/g, '""');
+    const tanim = [...src0.matchAll(/(?<![\w.])(?:void|int|long|float|double|bool|boolean|byte|char|String|unsigned\s+long|unsigned\s+int|uint8_t|uint16_t|uint32_t)\s+(\w+)\s*\([^()]*\)\s*\{/g)].map(m => m[1]).filter(n => !['setup', 'loop', 'if', 'while', 'for', 'switch'].includes(n));
+    const kullanilmayan = [...new Set(tanim)].filter(n => (src0.match(new RegExp(`(?<![\\w.])${n}\\b`, 'g')) || []).length <= tanim.filter(x => x === n).length);
+    if (kullanilmayan.length) add('Kod', 'info', `[${b.id}] Tanımlı ama hiç çağrılmayan fonksiyon: ${kullanilmayan.slice(0, 8).join(', ')}${kullanilmayan.length > 8 ? ` ve ${kullanilmayan.length - 8} tane daha` : ''}.` + (kullanilmayan.length >= 3 ? ' Oyun mantığı yorum satırında kalmış olabilir.' : '')); }
   // --- Kod: Arduino'ya özgü sinsi hatalar ---
   for (const b of (profile.kartlar || [])) { const src = String(b.kod || '').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     const ints = new Set(); for (const m of src.matchAll(/(?<![\w.])(?:(?:unsigned|signed|const|static|volatile)\s+)*(int|short|byte|word|int16_t|uint8_t|uint16_t|unsigned)\s+([\w\s,=\[\]]+?);/g)) { if (/unsigned\s+long/.test(m[0])) continue; for (const d of m[2].split(',')) { const n = (d.trim().match(/^(\w+)/) || [])[1]; if (n) ints.add(n); } }
@@ -1794,7 +1982,9 @@ function runTrial(profile, MatchClass, opts = {}) {
       let dist = 0; for (let i = 1; i < path.length; i++) dist += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
       const turn = Math.abs(rb.state.th - s0.th) * 180 / Math.PI;
       for (const rt of rb.rts) if (rt.error) add('Kod', 'err', `[${rt.board.id}] Çalışırken hata: ${trError(rt.error.message)}`);
-      if (dist < 0.05) add('Hareket', 'err', `${T} saniyede robot neredeyse hiç hareket etmedi (${(dist * 100).toFixed(1)} cm). Motor pinleri, sürücü tipi veya kodun loop() içeriğini kontrol et.`);
+      if (dist < 0.05) { const surus = rb.stats.driveT || 0; const setupBitmedi = rb.rts.filter(r2 => !r2.compileError && !r2.error && !r2.setupDone);
+        const neden = setupBitmedi.length ? ` Sebep: [${setupBitmedi.map(r2 => r2.board.id).join(', ')}] setup() ${T} sn boyunca bitmedi — başlangıç beklemesinde (örn. while(digitalRead(...)...)) takılı kaldı.` : surus < 0.05 ? ' Sebep: kod motorlara hiç güç vermedi (analogWrite/digitalWrite sürücü pinlerine gitmedi). loop() sadece ölçüm/test yapıyor olabilir.' : ' Motorlara güç gitti ama robot ilerleyemedi: güç yetmiyor, yön pinleri ters ya da robot sıkışmış olabilir.';
+        add('Hareket', 'err', `${T} saniyede robot neredeyse hiç hareket etmedi (${(dist * 100).toFixed(1)} cm).` + neden); }
       else {
         add('Hareket', 'info', `${T} sn'de ${(dist * 100).toFixed(0)} cm yol aldı, toplam ${turn.toFixed(0)}° döndü; ortalama hız ${(dist / T * 100).toFixed(0)} cm/s.`);
         if (firstMove) { const dir = Math.abs(firstMove.fwd) > Math.abs(firstMove.side) ? (firstMove.fwd > 0 ? 'İLERİ' : 'GERİ') : (firstMove.side > 0 ? 'SOLA kayarak' : 'SAĞA kayarak');
@@ -1962,7 +2152,7 @@ function gerceklikKontrolu(profile) {
   }
   return { maddeler, eksik: maddeler.filter(x => !x.varMi).length, toplam: maddeler.length };
 }
-return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
+return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, tekYonIceride, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
 })();
 
 
@@ -2528,9 +2718,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2541,9 +2733,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2554,9 +2748,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2567,9 +2763,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2580,9 +2778,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2593,9 +2793,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2606,9 +2808,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2619,9 +2823,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2632,9 +2838,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -2645,9 +2853,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Sol iç huni",
@@ -11324,6 +11534,14 @@ function makeMatch3D(R) {
       const F = RULES.FIELD, E = this.field; const W = new R.World({ x: 0, y: 0, z: -RULES.G }); W.timestep = this.dt;
       try { if (W.integrationParameters && 'numSolverIterations' in W.integrationParameters) W.integrationParameters.numSolverIterations = (globalThis.ITERS || 2); /* Rapier 0.12'de çok yineleme + küçük adım kayma sürtünmesini zayıflatıyor (yumurtalar buz gibi kayıyordu) */ } catch (e) { }
       this.world = W; this.eggByCollider = new Map(); this.robotByCollider = new Map(); this.wallColliders = new Set();
+      /* tek yönlü kapakçıklar: yumurta parçanın dış tarafındaysa temas yok sayılır (içeri girer), içerideyse normal çarpışır */
+      this.tekYon = new Map(); this.evq = R.EventQueue ? new R.EventQueue(true) : null;
+      this.hooks = { filterContactPair: (h1, h2) => { const f = this.tekYon.get(h1) || this.tekYon.get(h2); const ok = R.SolverFlags ? R.SolverFlags.COMPUTE_IMPULSE : 1; if (!f) return ok;
+          /* NOT: adım sırasında Rapier gövdelerine (translation() vb.) erişmek "recursive use" hatası verir; bu yüzden JS tarafındaki son konumlar kullanılır */
+          const e = this.eggByCollider.get(this.tekYon.get(h1) ? h2 : h1); if (!e) return ok; const s = f.rb.state, ct = Math.cos(s.th), st = Math.sin(s.th);
+          const cx = s.x + ct * f.p.x - st * f.p.y, cy = s.y + st * f.p.x + ct * f.p.y, ox = ct * f.p.tekYon[0] - st * f.p.tekYon[1], oy = st * f.p.tekYon[0] + ct * f.p.tekYon[1];
+          return SIM.tekYonIceride(e, f.rb, f.p, (e.x - cx) * ox + (e.y - cy) * oy) ? ok : null; },
+        filterIntersectionPair: () => true };
       const fb = W.createRigidBody(R.RigidBodyDesc.fixed());
       W.createCollider(fr(R.ColliderDesc.cuboid(F / 2 + 0.1, F / 2 + 0.1, 0.02).setTranslation(F / 2, F / 2, -0.02), 1.0).setCollisionGroups(grp(G_FLOOR, 0xffff)), fb);
       const t = 0.02, H = RULES.WALL_H;
@@ -11349,7 +11567,9 @@ function makeMatch3D(R) {
       for (const p of rb.parts) {
         if (p.auto || (p.servoPin != null && p.pivot) || !p.solid) continue;
         const hz = Math.max(0.002, (p.z1 - p.z0) / 2);
-        addCol(fr(R.ColliderDesc.cuboid(p.hx, p.hy, hz).setTranslation(p.x, p.y, (p.z0 + p.z1) / 2 - wr).setRotation(qYaw(p.ang)).setDensity(0), E.muRobotEgg, 0.2), ch);
+        const cdP = fr(R.ColliderDesc.cuboid(p.hx, p.hy, hz).setTranslation(p.x, p.y, (p.z0 + p.z1) / 2 - wr).setRotation(qYaw(p.ang)).setDensity(0), E.muRobotEgg, 0.2);
+        if (p.tekYon && R.ActiveHooks) cdP.setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS);
+        const colP = addCol(cdP, ch); if (p.tekYon) this.tekYon.set(colP.handle, { rb, p });
       }
       if (rb.model3d && rb.model3d.carpisma && rb.model3d.pos && R.ColliderDesc.convexHull) {
         const src = rb.model3d.pos, step = Math.max(3, Math.floor(src.length / 3 / 3000) * 3), pts = [];
@@ -11424,7 +11644,7 @@ function makeMatch3D(R) {
         }
         if (rb.calib && rb.calib.donus) { const q = rb.body.rotation(), up = qRot(q, [0, 0, 1]), av = rb.body.angvel(); const wu = av.x * up[0] + av.y * up[1] + av.z * up[2]; const dw = SIM.calibYaw(rb, wu, dt); if (dw) { const j = dw * rb.inertia; rb.body.applyTorqueImpulse({ x: up[0] * j, y: up[1] * j, z: up[2] * j }, true); } }
       }
-      this.world.step();
+      if (this.tekYon.size && this.evq) this.world.step(this.evq, this.hooks); else this.world.step();
       for (const rb of this.robots) this.syncRobot(rb);
       this.syncEggs();
       this.time += dt; this.afterStep(dt);
@@ -11651,9 +11871,16 @@ function makeView3D(THREE, host) {
       if (rb.led) for (const k of ['r', 'b', 'pin']) if (rb.led[k] != null) add([rb.led.x, rb.led.y, rb.led.z - wr], rb.led[k]);
       if (drv) for (const k of ['L', 'R']) for (const val of Object.values(rb.driver[k])) if (val != null) add(drv._top, val);
     }
+    { /* takım rozeti: iki robot aynı renkteyken hangisinin hangi köşe olduğu anlaşılsın diye robotun üstünde, kameraya dönük */
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); const kir = rb.team === 'red';
+      g.fillStyle = kir ? '#c1121c' : '#25356b'; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 34px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(kir ? 'K' : 'M', 32, 34);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+      v.badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: false })); v.badge.scale.set(0.045, 0.045, 1); v.badge.renderOrder = 10;
+      v.badgeZ = Math.max(0.08, ...rb.parts.concat(rb.visualParts || []).map(q => q.z1 || 0)) + 0.05; scene.add(v.badge); }
     robotViews.set(rb, v);
   }
-  function clearRobots() { for (const v of robotViews.values()) { scene.remove(v.group); v.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } robotViews.clear(); }
+  function clearRobots() { for (const v of robotViews.values()) { scene.remove(v.group); if (v.badge) { scene.remove(v.badge); v.badge.material.map.dispose(); v.badge.material.dispose(); } v.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } robotViews.clear(); }
 
   // ---- Işınlar ve iz ----
   const rayGeo = new THREE.BufferGeometry(); rayGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600), 3)); rayGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600), 3));
@@ -11710,7 +11937,7 @@ function makeView3D(THREE, host) {
       const seg = (x1, y1, z1, x2, y2, z2, c) => { if (n >= 198) return; colTmp.setHex(c); pos.set([x1, y1, z1, x2, y2, z2], n * 6); col.set([colTmp.r, colTmp.g, colTmp.b, colTmp.r, colTmp.g, colTmp.b], n * 6); n++; };
       sim.robots.forEach((rb, ri) => {
         const v = robotViews.get(rb); if (!v) return; const robot = v.group; const s = rb.state;
-        robot.position.set(s.x, s.y, s.z ?? rb.wheelR);
+        robot.position.set(s.x, s.y, s.z ?? rb.wheelR); if (v.badge) { v.badge.position.set(s.x, s.y, v.badgeZ); v.badge.visible = opts.rozet !== false; }
         if (s.q) robot.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w); else robot.quaternion.setFromAxisAngle(zAxis, s.th);
         for (const m of v.parts) { const pp = rb.partPose(m.userData.p); m.position.set(pp.cx, pp.cy, m.userData.zc); m.rotation.set(0, 0, pp.a); }
         for (const { g, side, ax } of v.wheelG) { const sy = side === 'L' ? 1 : -1, wi = rb.wheelInfo[side]; g.position.set(ax, sy * rb.track / 2, 0); g.rotation.set(0, wi.spin || 0, 0); g.children[0].material.color.set(opts.rays && wi.slip ? 0x7f1d1d : (rb.wheelLook && rb.wheelLook.lastik) || 0x1b1c1f); }
@@ -11837,8 +12064,10 @@ let match = null, running = false, ended = false, dirty = false, seed = +(LS.get
 const startPoses = {};
 function fillProfileSelects() {
   const opts = (sel, withNone) => { const cur = sel.value; sel.innerHTML = (withNone ? '<option value="">— Robot yok —</option>' : '') + profiles.map(p => `<option value="${p.id}">${esc(p.ad)}</option>`).join(''); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; };
-  opts($('selRed'), true); opts($('selBlue'), true); opts($('selProfile')); opts($('selCheck')); opts($('selBatchA')); opts($('selBatchB')); if (!$('selBatchA').dataset.init) { $('selBatchA').dataset.init = 1; if (byId('yumyum')) $('selBatchA').value = 'yumyum'; if (byId('rakip')) $('selBatchB').value = 'rakip'; }
+  opts($('selRed'), true); opts($('selBlue'), true); opts($('selProfile')); opts($('selCheck')); opts($('selBatchA')); opts($('selBatchB')); if (!$('selBatchA').dataset.init) { $('selBatchA').dataset.init = 1; if (byId('eski2025')) $('selBatchA').value = 'eski2025'; else if (byId('yumyum')) $('selBatchA').value = 'yumyum'; if (byId('kirmizi4')) $('selBatchB').value = 'kirmizi4'; else if (byId('rakip')) $('selBatchB').value = 'rakip'; }
   if (!$('selRed').dataset.init) { $('selRed').value = LS.get('mebsim3_red') ?? 'eski2025'; $('selBlue').value = LS.get('mebsim3_blue') ?? 'kirmizi4'; $('selRed').dataset.init = 1; if (![...$('selRed').options].some(o => o.value === $('selRed').value)) $('selRed').value = profiles[0].id; }
+  /* Robotlar ve Kontrol sekmeleri en son düzenlenen robotla, yoksa kırmızı köşedeki robotla açılır (önceden hep ilk profil açılıyordu) */
+  if (!$('selProfile').dataset.init) { $('selProfile').dataset.init = 1; const ilk = [LS.get('mebsim3_duzenlenen'), $('selRed').value, $('selBlue').value].find(id => id && byId(id)); if (ilk) { $('selProfile').value = ilk; $('selCheck').value = ilk; } }
 }
 const gercek = () => ({ motor_farki: +$('nFark').value || 0, pil: $('nPil').value === '' ? 100 : +$('nPil').value });
 async function buildMatch() {
@@ -11862,7 +12091,7 @@ async function startRun() {
   const errs = match.compileAll();
   if (errs.length) { showStartMsg(errs.map(e => `${e.robot} [${e.board}]: ${e.msg}`).join('\n'), false); toast('Kodda hata var — ayrıntı aşağıda'); }
   else showStartMsg('');
-  running = true; ended = false; $('bPause').textContent = '⏸ Duraklat';
+  running = true; ended = false; $('bPause').textContent = '⏸ Duraklat'; $('bPause').disabled = false;
 }
 $('bStart').onclick = startRun;
 $('bPause').onclick = () => { if (replay) exitReplay(); if (!match || !match.robots.some(r => r.rts.length)) { startRun(); return; } if (ended) return; running = !running; $('bPause').textContent = running ? '⏸ Duraklat' : '▶ Devam'; };
@@ -12055,7 +12284,9 @@ function frame(ts) {
 let seg = 'kod';
 const curProfile = () => byId($('selProfile').value) || profiles[0];
 document.querySelectorAll('#seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderEditor(); });
-$('selProfile').onchange = renderEditor;
+document.querySelectorAll('.diger-menu .btn').forEach(b => b.addEventListener('click', () => setTimeout(() => { const d = b.closest('details'); if (d) d.open = false; }, 0)));
+document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('details.diger[open]')) if (!d.contains(e.target)) d.open = false; });
+$('selProfile').onchange = () => { LS.set('mebsim3_duzenlenen', $('selProfile').value); if (byId($('selProfile').value)) $('selCheck').value = $('selProfile').value; renderEditor(); };
 $('pName').oninput = () => { curProfile().ad = $('pName').value; saveProfiles(); fillProfileSelects(); };
 $('pDesc').oninput = () => { curProfile().aciklama = $('pDesc').value; saveProfiles(); };
 $('bNew').onclick = () => robotunuTanit(DEFAULT_PROFILES[0], true);
@@ -12122,6 +12353,19 @@ function renderKod(p) {
     p.kartlar.length > 1 ? h('div', {}, h('p', { class: 'hint' }, 'Kartlar arası teller (her satıra bir tel): kartAdı:pin - kartAdı:pin'), links) : h('p', { class: 'hint' }, 'Robotta iki Arduino varsa (ör. Mega + Nano) ikinci kartı ekle; aralarındaki telleri burada tanımlarsın, kartlar birbirinin pinini okuyabilir.')));
 }
 // ---------- MEKANİK ----------
+/* Uzun sayfaları bölümle: kart başlığına dokununca katlanır, üstte bölümlere atlama düğmeleri. Telefonda ayrıntılı bölümler kapalı başlar; seçim hatırlanır. */
+function bolumle(root, anahtar, acikBaslar) {
+  let durum = {}; try { durum = JSON.parse(LS.get('mebsim3_bolum_' + anahtar) || '{}'); } catch (e) { }
+  const kartlar = [...root.children].filter(c => c.classList.contains('card') && c.querySelector(':scope > h2')); if (kartlar.length < 4) return;
+  const dar = innerWidth < 760; const bar = h('div', { class: 'bolum-bar', role: 'navigation', 'aria-label': 'Bölümler' });
+  for (const c of kartlar) { const h2 = c.querySelector(':scope > h2'); const ad = h2.textContent.replace(/\s*\(.*$/, '').trim();
+    const acik = ad in durum ? durum[ad] : (!dar || acikBaslar.some(x => ad.startsWith(x))); c.classList.toggle('kapali', !acik);
+    h2.classList.add('katla'); h2.setAttribute('role', 'button'); h2.tabIndex = 0; h2.setAttribute('aria-expanded', String(acik));
+    const degis = () => { const a = c.classList.toggle('kapali') === false; h2.setAttribute('aria-expanded', String(a)); durum[ad] = a; LS.set('mebsim3_bolum_' + anahtar, JSON.stringify(durum)); };
+    h2.onclick = degis; h2.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); degis(); } };
+    bar.append(h('button', { class: 'chip', on: { click: () => { if (c.classList.contains('kapali')) degis(); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }, ad)); }
+  root.prepend(bar);
+}
 function renderMekanik(p) {
   const root = $('secMekanik'); root.innerHTML = ''; const M = p.mekanik = p.mekanik || {};
   M.tekerlek = M.tekerlek || {}; M.motor = M.motor || {}; M.pil = M.pil || {}; M.agirlik_merkezi = M.agirlik_merkezi || {}; M.acil_stop = M.acil_stop || null;
@@ -12182,15 +12426,18 @@ function renderMekanik(p) {
   // Parçalar
   M.parcalar = M.parcalar || [];
   const cols = [['ad', 'Ad', 'text'], ['x', 'x'], ['y', 'y'], ['uzunluk', 'Uzunluk'], ['genislik', 'Genişlik'], ['z0', 'Alt z'], ['z1', 'Üst z'], ['renk', 'Renk', 'text']];
-  const tb = h('tbody'); M.parcalar.forEach((pt, i) => tb.append(h('tr', {}, ...cols.map(([k, , t]) => { const inp = h('input', { type: t === 'text' ? 'text' : 'number', step: 'any' }); inp.value = pt[k] ?? ''; inp.onchange = () => { pt[k] = t === 'text' ? inp.value : num(inp.value); saveProfiles(); }; return h('td', {}, inp); }),
-    h('td', {}, pt.servo_pin != null ? h('span', { class: 'hint', title: 'Servo ile döner' }, '⟳') : null, h('button', { class: 'btn sm danger', on: { click: () => { M.parcalar.splice(i, 1); saveProfiles(); rerender(); } } }, '×')))));
+  const gorselSay = M.parcalar.filter(pt => pt.gorsel).length; /* ayrıntılı modelde 150+ görsel parça tabloyu kullanılmaz yapıyordu: sadece çarpışan parçalar listelenir */
+  const tb = h('tbody'); M.parcalar.forEach((pt, i) => { if (pt.gorsel) return; tb.append(h('tr', {}, ...cols.map(([k, , t]) => { const inp = h('input', { type: t === 'text' ? 'text' : 'number', step: 'any' }); inp.value = pt[k] ?? ''; inp.onchange = () => { pt[k] = t === 'text' ? inp.value : num(inp.value); saveProfiles(); }; return h('td', {}, inp); }),
+    h('td', {}, pt.servo_pin != null ? h('span', { class: 'hint', title: 'Servo ile döner' }, '⟳') : null, h('button', { class: 'btn sm danger', on: { click: () => { M.parcalar.splice(i, 1); saveProfiles(); rerender(); } } }, '×')))); });
   const json = h('textarea', { class: 'short' }); json.value = JSON.stringify(M.parcalar, null, 1);
   root.append(card('Gövde parçaları (çarpışma kutuları, cm)', h('p', { class: 'hint' }, 'x = ileri, y = sola, merkez = robot ortası. Alt z ≥ 2 cm olan parçanın altından yumurta geçer, ≥ 8 cm olan duvarın üstünden geçer.'),
     h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map(c => h('th', {}, c[1])), h('th'))), tb)),
+    gorselSay ? h('p', { class: 'hint' }, `Ayrıca ${gorselSay} görsel ayrıntı parçası ve ${(M.kablolar || []).length} kablo var (sadece 3B görünüş içindir, çarpışmaz). Onları aşağıdaki JSON alanından düzenleyebilirsin.`) : null,
     h('div', { class: 'row' }, h('button', { class: 'btn sm', on: { click: () => { M.parcalar.push({ ad: 'Yeni parça', x: 0, y: 0, uzunluk: 5, genislik: 5, z0: 3, z1: 6, renk: '#94a3b8' }); saveProfiles(); rerender(); } } }, '+ Parça ekle')),
     h('details', {}, h('summary', {}, 'Gelişmiş: parçaları JSON olarak düzenle (servo ile dönen kapak vb.)'), h('p', { class: 'hint' }, 'Servo ile dönen parça: "servo_pin": 3, "pivot": [x, y], "aci_ofset": derece, "yon": 1 veya -1. "kati": false → sadece görsel. "sekil": "silindir".'), json,
       h('button', { class: 'btn sm', on: { click: () => { try { M.parcalar = JSON.parse(json.value); saveProfiles(); rerender(); toast('Parçalar güncellendi'); } catch (e) { toast('JSON hatası: ' + e.message); } } } }, 'Uygula'))));
 }
+const _renderMekanik0 = renderMekanik; renderMekanik = (p) => { _renderMekanik0(p); bolumle($('secMekanik'), 'mekanik', ['Gövde', 'Tekerlek', 'Motor']); };
 const HAZNE_ORNEK = { var: true, agiz: { x0: 9, x1: 16, y0: -4.5, y1: 4.5 },
   kurallar: [{ servo: '10', min: 150, max: 180, hedef: 'bizim' }, { servo: '10', min: 0, max: 30, hedef: 'disari' }],
   bolmeler: [{ ad: 'bizim', kapasite: 5, kapak: '9', acik_min: 60, acik_max: 180, cikis: { x: -15, y: 0 } }], disari: { x: 4, y: -14, hiz_cms: 40 } };
@@ -12434,7 +12681,9 @@ function robotunuTanit(source, yeni = false) {
   M.parcalar = M.parcalar || [];
   const currentBody = govdeParcasi(M);
   const body = currentBody || { ad: 'Gövde', x: 0, y: 0, z0: 2, uzunluk: 19, genislik: 14, z1: 9 };
-  const bodyDraft = { genislik: body.genislik ?? body.uzunluk, uzunluk: body.uzunluk, yukseklik: (body.z1 ?? 5) - (body.z0 ?? 0) };
+  const yuv = (v) => Math.round((+v || 0) * 100) / 100; /* 0.3 - 0 = 0.30000000000000004 gibi kayan nokta artıkları ekranda çirkin görünüyordu */
+  const bodyDraft = { genislik: yuv(body.genislik ?? body.uzunluk), uzunluk: yuv(body.uzunluk), yukseklik: yuv((body.z1 ?? 5) - (body.z0 ?? 0)) };
+  const toplamYukseklik = yuv(Math.max(0, ...M.parcalar.map(q => +q.z1 || 0), (+(M.tekerlek || {}).cap_cm || 0)));
   const T = M.tekerlek = M.tekerlek || {};
   const draft = SIM.hazneTaslagi(M.hazne);
   if (yeni) {
@@ -12475,14 +12724,15 @@ function robotunuTanit(source, yeni = false) {
         const z = Math.min(65, (bodyDraft.yukseklik || 7) * 7);
         g.fillStyle = '#9bc2df'; g.fillRect(310 - l / 2, 80 - z, l, z);
         g.font = 'bold 17px system-ui'; g.textAlign = 'center'; g.fillStyle = '#15334d';
-        g.fillText('↕ Gövde yüksekliği', 310, 70);
+        g.fillText('↕ Gövde parçasının kalınlığı', 310, 70);
       };
       redraw();
       view.append(row(taslakAlan(p, 'ad', 'Robot adı', { text: true }),
         taslakAlan(bodyDraft, 'uzunluk', 'Gövde boyu (cm)', { change: redraw }),
         taslakAlan(bodyDraft, 'genislik', 'Gövde eni (cm)', { change: redraw }),
-        taslakAlan(bodyDraft, 'yukseklik', 'Gövde yüksekliği (cm)', { change: redraw }),
+        taslakAlan(bodyDraft, 'yukseklik', 'Gövde parçasının kalınlığı (cm)', { change: redraw }),
         taslakAlan(M, 'kutle_kg', 'Robotun toplam kütlesi (kg)', { def: 1 })));
+      view.append(h('p', { class: 'hint' }, `Gövde parçası robotun ana plakası/kutusudur. Robotun yerden en üst noktasına kadar toplam yüksekliği şu an ${toplamYukseklik} cm (kurala göre en fazla 30 cm).`));
       validate = () => {
         if (!p.ad?.trim()) throw new Error('Robot adını gir.');
         positive(bodyDraft, ['uzunluk', 'genislik', 'yukseklik']);
@@ -12728,6 +12978,7 @@ function renderDevre(p) {
   if (D.netlist) nc.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Arduino pini'), h('th', {}, 'Şemada bağlı olan'))), h('tbody', {}, ...D.netlist.baglantilar.map(c => h('tr', {}, h('td', {}, c.pin), h('td', {}, c.parcalar.join(', ') || '—')))))));
   root.append(nc);
 }
+const _renderDevre0 = renderDevre; renderDevre = (p) => { _renderDevre0(p); bolumle($('secDevre'), 'devre', ['Motor sürücüsü', 'Sensörler']); };
 
 // =====================================================================================
 //                                  KONTROL
@@ -12811,7 +13062,7 @@ async function loadLibs() {
   const RAPIER = Rm.default && Rm.default.init ? Rm.default : Rm; await RAPIER.init(); return { THREE, RAPIER };
 }
 async function setEngine(mode) {
-  running = false; $('bPause').textContent = '▶ Başlat'; use3d = mode === '3d' && !!libs; $('sEngine').value = use3d ? '3d' : '2d'; LS.set('mebsim3_motor', $('sEngine').value);
+  running = false; $('bPause').textContent = '⏸ Duraklat'; $('bPause').disabled = true; /* maç başlamadan ikinci bir "Başlat" görünmesin */ use3d = mode === '3d' && !!libs; $('sEngine').value = use3d ? '3d' : '2d'; LS.set('mebsim3_motor', $('sEngine').value);
   MatchClass = use3d ? Match3D : Match; $('v3').style.display = use3d ? 'block' : 'none'; cv.style.display = use3d ? 'none' : 'block'; $('camWrap').style.display = use3d ? '' : 'none'; $('qWrap').style.display = use3d ? '' : 'none';
   await buildMatch(); if (use3d) { view3d.resize(); view3d.setMode($('sCam').value); view3d.focus = focusRobot(); }
 }

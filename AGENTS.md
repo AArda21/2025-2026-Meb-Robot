@@ -27,7 +27,7 @@ Kodu: `kaynak/ornek_kodlar/antalya_mega.ino` ve `antalya_nano.ino`. Mega kodunda
 - Depo: `AArda21/2025-2026-Meb-Robot`
 - **`main` dalına DOKUNMA** (takımın robot kodları orada).
 - Simülatör: **`simulator`** dalı. Derlenmiş APK/EXE: `apk-dosyalari` dalı (GitHub Actions yazar). Test çıktıları: `test-sonuclari` dalı.
-- Sürüm adı: **"MEB Robot V4.x"** (şu an V4.9.0). Sürüm numarası `package.json`, `capacitor.config.json` (appName) ve `kaynak/template3.html` içindeki başlıkta.
+- Sürüm adı: **"MEB Robot V4.x"** (şu an V4.10.0). Sürüm numarası `package.json`, `capacitor.config.json` (appName) ve `kaynak/template3.html` içindeki başlıkta.
 
 ```
 www/index.html          ← UYGULAMANIN KENDİSİ (üretilen dosya, elle düzenleme; kaynak/'tan üretilir)
@@ -158,3 +158,15 @@ Yeni profil alanları (genel, her robot kullanabilir):
 - Sarhoş teker yumurta kanalının önüne konursa yumurtayı iter, hazneye almaz (siyah/ahşap kutuda yaşandı) — kanallı robotlarda sarhoş teker arkada olmalı.
 - Yeni kurulumda varsayılan maç: kırmızı köşe Antalya robotumuz, mavi köşe `kirmizi4`.
 - YouTube videoları buradan indirilemedi; yalnızca başlık/açıklama okundu. Kaynak ekibin kendi maç videoları.
+
+## V4.10.0 Faz 0 (yol haritası): dil, kod sağlığı, arayüz, tek yönlü kapakçık
+
+- **Arduino dili** (`_transpiler.js`, `core_body.js`):
+  - `int &x` / `int *p` parametreleri gövdede `x.v`'ye çevrilir, çağrıda değişken `{get v, set v}` kutusuna sarılır (adım 11b). Daha önce referans parametre sessizce kopya gibi davranıyordu.
+  - `class` → `flattenClasses()`: alanlar struct'a, metotlar `Sinif__metot(__self, ...)` fonksiyonlarına dönüşür; global nesne yapıcıları `setup()` başına eklenir.
+  - `sprintf`/`snprintf`/`dtostrf`/`strcpy`/`strcat`: char dizisi = sayı dizisi, 0'da biter. AVR gibi `%d` 16 bit, `%f` desteklenmez ve `?` yazar.
+  - UART: TX pini `kart_baglantilari` ile karşı kartın RX pinine bağlıysa baytlar baud hızında iletilir; 64 bayt alıcı tamponu, baud uyuşmazlığı ve bağlanmamış tel için uyarı. Mega `Serial1-3` pinleri 19/18, 17/16, 15/14. `SoftwareSerial(rx, tx)`; `readStringUntil`/`parseInt` zaman aşımlı ve `yield` ile bekler.
+  - `attachInterrupt`: her fizik adımında pin okunup kenar yakalanır, kesme araya girer (Uno/Nano D2/D3, Mega 2, 3, 21, 20, 19, 18). `Wire` şimdilik cihazsız (uyarı verir).
+- **Kod sağlığı** (`core_check.js`): yorum satırına alınmış oyun kodu, hiç çağrılmayan fonksiyon, `setup()` bitmedi (`rt.setupDone`) ve motorlara hiç güç gitmedi teşhisleri.
+- **Tek yönlü parça**: `parcalar[].tek_yon: [x, y]` (robot ekseninde dışarı yönü). 2B'de `tekYonIceride()` (core_sim.js), 3B'de Rapier `filterContactPair` kancası (`world.step(evq, hooks)`). Yumurta tamamen içeri geçince işaretlenir ve dışarı çıkamaz (histerezis). **Kanca içinde Rapier gövdelerine (`translation()`) erişme**: adım sırasında "recursive use" hatası verip sessizce temassız kalıyordu; JS tarafındaki `rb.state` ve `e.x` kullanılır.
+- **Arayüz**: robot işlemleri "Diğer ▾" menüsünde; Mekanik ve Devre bölümleri katlanabilir, üstte bölüme atlama düğmeleri (`bolumle()`); görsel parçalar parça tablosunda gizli; 3B'de K/M takım rozeti; maç başlamadan Duraklat pasif; sekme simgesi.

@@ -238,7 +238,9 @@ function robotunuTanit(source, yeni = false) {
   M.parcalar = M.parcalar || [];
   const currentBody = govdeParcasi(M);
   const body = currentBody || { ad: 'Gövde', x: 0, y: 0, z0: 2, uzunluk: 19, genislik: 14, z1: 9 };
-  const bodyDraft = { genislik: body.genislik ?? body.uzunluk, uzunluk: body.uzunluk, yukseklik: (body.z1 ?? 5) - (body.z0 ?? 0) };
+  const yuv = (v) => Math.round((+v || 0) * 100) / 100; /* 0.3 - 0 = 0.30000000000000004 gibi kayan nokta artıkları ekranda çirkin görünüyordu */
+  const bodyDraft = { genislik: yuv(body.genislik ?? body.uzunluk), uzunluk: yuv(body.uzunluk), yukseklik: yuv((body.z1 ?? 5) - (body.z0 ?? 0)) };
+  const toplamYukseklik = yuv(Math.max(0, ...M.parcalar.map(q => +q.z1 || 0), (+(M.tekerlek || {}).cap_cm || 0)));
   const T = M.tekerlek = M.tekerlek || {};
   const draft = SIM.hazneTaslagi(M.hazne);
   if (yeni) {
@@ -279,14 +281,15 @@ function robotunuTanit(source, yeni = false) {
         const z = Math.min(65, (bodyDraft.yukseklik || 7) * 7);
         g.fillStyle = '#9bc2df'; g.fillRect(310 - l / 2, 80 - z, l, z);
         g.font = 'bold 17px system-ui'; g.textAlign = 'center'; g.fillStyle = '#15334d';
-        g.fillText('↕ Gövde yüksekliği', 310, 70);
+        g.fillText('↕ Gövde parçasının kalınlığı', 310, 70);
       };
       redraw();
       view.append(row(taslakAlan(p, 'ad', 'Robot adı', { text: true }),
         taslakAlan(bodyDraft, 'uzunluk', 'Gövde boyu (cm)', { change: redraw }),
         taslakAlan(bodyDraft, 'genislik', 'Gövde eni (cm)', { change: redraw }),
-        taslakAlan(bodyDraft, 'yukseklik', 'Gövde yüksekliği (cm)', { change: redraw }),
+        taslakAlan(bodyDraft, 'yukseklik', 'Gövde parçasının kalınlığı (cm)', { change: redraw }),
         taslakAlan(M, 'kutle_kg', 'Robotun toplam kütlesi (kg)', { def: 1 })));
+      view.append(h('p', { class: 'hint' }, `Gövde parçası robotun ana plakası/kutusudur. Robotun yerden en üst noktasına kadar toplam yüksekliği şu an ${toplamYukseklik} cm (kurala göre en fazla 30 cm).`));
       validate = () => {
         if (!p.ad?.trim()) throw new Error('Robot adını gir.');
         positive(bodyDraft, ['uzunluk', 'genislik', 'yukseklik']);

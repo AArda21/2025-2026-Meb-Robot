@@ -91,8 +91,10 @@ let match = null, running = false, ended = false, dirty = false, seed = +(LS.get
 const startPoses = {};
 function fillProfileSelects() {
   const opts = (sel, withNone) => { const cur = sel.value; sel.innerHTML = (withNone ? '<option value="">— Robot yok —</option>' : '') + profiles.map(p => `<option value="${p.id}">${esc(p.ad)}</option>`).join(''); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; };
-  opts($('selRed'), true); opts($('selBlue'), true); opts($('selProfile')); opts($('selCheck')); opts($('selBatchA')); opts($('selBatchB')); if (!$('selBatchA').dataset.init) { $('selBatchA').dataset.init = 1; if (byId('yumyum')) $('selBatchA').value = 'yumyum'; if (byId('rakip')) $('selBatchB').value = 'rakip'; }
+  opts($('selRed'), true); opts($('selBlue'), true); opts($('selProfile')); opts($('selCheck')); opts($('selBatchA')); opts($('selBatchB')); if (!$('selBatchA').dataset.init) { $('selBatchA').dataset.init = 1; if (byId('eski2025')) $('selBatchA').value = 'eski2025'; else if (byId('yumyum')) $('selBatchA').value = 'yumyum'; if (byId('kirmizi4')) $('selBatchB').value = 'kirmizi4'; else if (byId('rakip')) $('selBatchB').value = 'rakip'; }
   if (!$('selRed').dataset.init) { $('selRed').value = LS.get('mebsim3_red') ?? 'eski2025'; $('selBlue').value = LS.get('mebsim3_blue') ?? 'kirmizi4'; $('selRed').dataset.init = 1; if (![...$('selRed').options].some(o => o.value === $('selRed').value)) $('selRed').value = profiles[0].id; }
+  /* Robotlar ve Kontrol sekmeleri en son düzenlenen robotla, yoksa kırmızı köşedeki robotla açılır (önceden hep ilk profil açılıyordu) */
+  if (!$('selProfile').dataset.init) { $('selProfile').dataset.init = 1; const ilk = [LS.get('mebsim3_duzenlenen'), $('selRed').value, $('selBlue').value].find(id => id && byId(id)); if (ilk) { $('selProfile').value = ilk; $('selCheck').value = ilk; } }
 }
 const gercek = () => ({ motor_farki: +$('nFark').value || 0, pil: $('nPil').value === '' ? 100 : +$('nPil').value });
 async function buildMatch() {
@@ -116,7 +118,7 @@ async function startRun() {
   const errs = match.compileAll();
   if (errs.length) { showStartMsg(errs.map(e => `${e.robot} [${e.board}]: ${e.msg}`).join('\n'), false); toast('Kodda hata var — ayrıntı aşağıda'); }
   else showStartMsg('');
-  running = true; ended = false; $('bPause').textContent = '⏸ Duraklat';
+  running = true; ended = false; $('bPause').textContent = '⏸ Duraklat'; $('bPause').disabled = false;
 }
 $('bStart').onclick = startRun;
 $('bPause').onclick = () => { if (replay) exitReplay(); if (!match || !match.robots.some(r => r.rts.length)) { startRun(); return; } if (ended) return; running = !running; $('bPause').textContent = running ? '⏸ Duraklat' : '▶ Devam'; };
@@ -309,7 +311,9 @@ function frame(ts) {
 let seg = 'kod';
 const curProfile = () => byId($('selProfile').value) || profiles[0];
 document.querySelectorAll('#seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderEditor(); });
-$('selProfile').onchange = renderEditor;
+document.querySelectorAll('.diger-menu .btn').forEach(b => b.addEventListener('click', () => setTimeout(() => { const d = b.closest('details'); if (d) d.open = false; }, 0)));
+document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('details.diger[open]')) if (!d.contains(e.target)) d.open = false; });
+$('selProfile').onchange = () => { LS.set('mebsim3_duzenlenen', $('selProfile').value); if (byId($('selProfile').value)) $('selCheck').value = $('selProfile').value; renderEditor(); };
 $('pName').oninput = () => { curProfile().ad = $('pName').value; saveProfiles(); fillProfileSelects(); };
 $('pDesc').oninput = () => { curProfile().aciklama = $('pDesc').value; saveProfiles(); };
 $('bNew').onclick = () => robotunuTanit(DEFAULT_PROFILES[0], true);
@@ -376,6 +380,19 @@ function renderKod(p) {
     p.kartlar.length > 1 ? h('div', {}, h('p', { class: 'hint' }, 'Kartlar arası teller (her satıra bir tel): kartAdı:pin - kartAdı:pin'), links) : h('p', { class: 'hint' }, 'Robotta iki Arduino varsa (ör. Mega + Nano) ikinci kartı ekle; aralarındaki telleri burada tanımlarsın, kartlar birbirinin pinini okuyabilir.')));
 }
 // ---------- MEKANİK ----------
+/* Uzun sayfaları bölümle: kart başlığına dokununca katlanır, üstte bölümlere atlama düğmeleri. Telefonda ayrıntılı bölümler kapalı başlar; seçim hatırlanır. */
+function bolumle(root, anahtar, acikBaslar) {
+  let durum = {}; try { durum = JSON.parse(LS.get('mebsim3_bolum_' + anahtar) || '{}'); } catch (e) { }
+  const kartlar = [...root.children].filter(c => c.classList.contains('card') && c.querySelector(':scope > h2')); if (kartlar.length < 4) return;
+  const dar = innerWidth < 760; const bar = h('div', { class: 'bolum-bar', role: 'navigation', 'aria-label': 'Bölümler' });
+  for (const c of kartlar) { const h2 = c.querySelector(':scope > h2'); const ad = h2.textContent.replace(/\s*\(.*$/, '').trim();
+    const acik = ad in durum ? durum[ad] : (!dar || acikBaslar.some(x => ad.startsWith(x))); c.classList.toggle('kapali', !acik);
+    h2.classList.add('katla'); h2.setAttribute('role', 'button'); h2.tabIndex = 0; h2.setAttribute('aria-expanded', String(acik));
+    const degis = () => { const a = c.classList.toggle('kapali') === false; h2.setAttribute('aria-expanded', String(a)); durum[ad] = a; LS.set('mebsim3_bolum_' + anahtar, JSON.stringify(durum)); };
+    h2.onclick = degis; h2.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); degis(); } };
+    bar.append(h('button', { class: 'chip', on: { click: () => { if (c.classList.contains('kapali')) degis(); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }, ad)); }
+  root.prepend(bar);
+}
 function renderMekanik(p) {
   const root = $('secMekanik'); root.innerHTML = ''; const M = p.mekanik = p.mekanik || {};
   M.tekerlek = M.tekerlek || {}; M.motor = M.motor || {}; M.pil = M.pil || {}; M.agirlik_merkezi = M.agirlik_merkezi || {}; M.acil_stop = M.acil_stop || null;
@@ -436,15 +453,18 @@ function renderMekanik(p) {
   // Parçalar
   M.parcalar = M.parcalar || [];
   const cols = [['ad', 'Ad', 'text'], ['x', 'x'], ['y', 'y'], ['uzunluk', 'Uzunluk'], ['genislik', 'Genişlik'], ['z0', 'Alt z'], ['z1', 'Üst z'], ['renk', 'Renk', 'text']];
-  const tb = h('tbody'); M.parcalar.forEach((pt, i) => tb.append(h('tr', {}, ...cols.map(([k, , t]) => { const inp = h('input', { type: t === 'text' ? 'text' : 'number', step: 'any' }); inp.value = pt[k] ?? ''; inp.onchange = () => { pt[k] = t === 'text' ? inp.value : num(inp.value); saveProfiles(); }; return h('td', {}, inp); }),
-    h('td', {}, pt.servo_pin != null ? h('span', { class: 'hint', title: 'Servo ile döner' }, '⟳') : null, h('button', { class: 'btn sm danger', on: { click: () => { M.parcalar.splice(i, 1); saveProfiles(); rerender(); } } }, '×')))));
+  const gorselSay = M.parcalar.filter(pt => pt.gorsel).length; /* ayrıntılı modelde 150+ görsel parça tabloyu kullanılmaz yapıyordu: sadece çarpışan parçalar listelenir */
+  const tb = h('tbody'); M.parcalar.forEach((pt, i) => { if (pt.gorsel) return; tb.append(h('tr', {}, ...cols.map(([k, , t]) => { const inp = h('input', { type: t === 'text' ? 'text' : 'number', step: 'any' }); inp.value = pt[k] ?? ''; inp.onchange = () => { pt[k] = t === 'text' ? inp.value : num(inp.value); saveProfiles(); }; return h('td', {}, inp); }),
+    h('td', {}, pt.servo_pin != null ? h('span', { class: 'hint', title: 'Servo ile döner' }, '⟳') : null, h('button', { class: 'btn sm danger', on: { click: () => { M.parcalar.splice(i, 1); saveProfiles(); rerender(); } } }, '×')))); });
   const json = h('textarea', { class: 'short' }); json.value = JSON.stringify(M.parcalar, null, 1);
   root.append(card('Gövde parçaları (çarpışma kutuları, cm)', h('p', { class: 'hint' }, 'x = ileri, y = sola, merkez = robot ortası. Alt z ≥ 2 cm olan parçanın altından yumurta geçer, ≥ 8 cm olan duvarın üstünden geçer.'),
     h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map(c => h('th', {}, c[1])), h('th'))), tb)),
+    gorselSay ? h('p', { class: 'hint' }, `Ayrıca ${gorselSay} görsel ayrıntı parçası ve ${(M.kablolar || []).length} kablo var (sadece 3B görünüş içindir, çarpışmaz). Onları aşağıdaki JSON alanından düzenleyebilirsin.`) : null,
     h('div', { class: 'row' }, h('button', { class: 'btn sm', on: { click: () => { M.parcalar.push({ ad: 'Yeni parça', x: 0, y: 0, uzunluk: 5, genislik: 5, z0: 3, z1: 6, renk: '#94a3b8' }); saveProfiles(); rerender(); } } }, '+ Parça ekle')),
     h('details', {}, h('summary', {}, 'Gelişmiş: parçaları JSON olarak düzenle (servo ile dönen kapak vb.)'), h('p', { class: 'hint' }, 'Servo ile dönen parça: "servo_pin": 3, "pivot": [x, y], "aci_ofset": derece, "yon": 1 veya -1. "kati": false → sadece görsel. "sekil": "silindir".'), json,
       h('button', { class: 'btn sm', on: { click: () => { try { M.parcalar = JSON.parse(json.value); saveProfiles(); rerender(); toast('Parçalar güncellendi'); } catch (e) { toast('JSON hatası: ' + e.message); } } } }, 'Uygula'))));
 }
+const _renderMekanik0 = renderMekanik; renderMekanik = (p) => { _renderMekanik0(p); bolumle($('secMekanik'), 'mekanik', ['Gövde', 'Tekerlek', 'Motor']); };
 const HAZNE_ORNEK = { var: true, agiz: { x0: 9, x1: 16, y0: -4.5, y1: 4.5 },
   kurallar: [{ servo: '10', min: 150, max: 180, hedef: 'bizim' }, { servo: '10', min: 0, max: 30, hedef: 'disari' }],
   bolmeler: [{ ad: 'bizim', kapasite: 5, kapak: '9', acik_min: 60, acik_max: 180, cikis: { x: -15, y: 0 } }], disari: { x: 4, y: -14, hiz_cms: 40 } };
@@ -614,6 +634,7 @@ function renderDevre(p) {
   if (D.netlist) nc.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Arduino pini'), h('th', {}, 'Şemada bağlı olan'))), h('tbody', {}, ...D.netlist.baglantilar.map(c => h('tr', {}, h('td', {}, c.pin), h('td', {}, c.parcalar.join(', ') || '—')))))));
   root.append(nc);
 }
+const _renderDevre0 = renderDevre; renderDevre = (p) => { _renderDevre0(p); bolumle($('secDevre'), 'devre', ['Motor sürücüsü', 'Sensörler']); };
 
 // =====================================================================================
 //                                  KONTROL
@@ -697,7 +718,7 @@ async function loadLibs() {
   const RAPIER = Rm.default && Rm.default.init ? Rm.default : Rm; await RAPIER.init(); return { THREE, RAPIER };
 }
 async function setEngine(mode) {
-  running = false; $('bPause').textContent = '▶ Başlat'; use3d = mode === '3d' && !!libs; $('sEngine').value = use3d ? '3d' : '2d'; LS.set('mebsim3_motor', $('sEngine').value);
+  running = false; $('bPause').textContent = '⏸ Duraklat'; $('bPause').disabled = true; /* maç başlamadan ikinci bir "Başlat" görünmesin */ use3d = mode === '3d' && !!libs; $('sEngine').value = use3d ? '3d' : '2d'; LS.set('mebsim3_motor', $('sEngine').value);
   MatchClass = use3d ? Match3D : Match; $('v3').style.display = use3d ? 'block' : 'none'; cv.style.display = use3d ? 'none' : 'block'; $('camWrap').style.display = use3d ? '' : 'none'; $('qWrap').style.display = use3d ? '' : 'none';
   await buildMatch(); if (use3d) { view3d.resize(); view3d.setMode($('sCam').value); view3d.focus = focusRobot(); }
 }

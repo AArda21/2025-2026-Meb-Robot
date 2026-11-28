@@ -35,7 +35,7 @@ def parcalar():
     for i in range(11):                      # travers üstündeki dişler
         y = -12.5 + i * 2.5; P.append(kutu("Ön diş", 12.4, 12.9, y - 0.5, y + 0.5, 3.2, 3.9, SARI))
     for i in range(10):                      # tek yönlü kapakçıklar: yumurta iterek içeri girer, geri çıkamaz
-        y = -10.35 + i * 2.3; P.append(kutu("Tek yönlü kapakçık", 11.95, 12.25, y - 0.5, y + 0.5, 0.35, 2.6, SIYAH, malzeme="kaucuk"))
+        y = -10.35 + i * 2.3; P.append(kutu("Tek yönlü kapakçık", 11.95, 12.25, y - 0.5, y + 0.5, 0.35, 2.6, SIYAH, kati=True, malzeme="kaucuk", tek_yon=[1, 0]))
     # ---- iç kanal: kapakçıklardan giren yumurtayı ortadaki ayıklayıcıya götürür ----
     for s in (1, -1):
         P.append(egik(("Sol" if s > 0 else "Sağ") + " iç huni", 7.9, s * 4.6, 11.6, s * 10.3, 0.4, 0.3, 2.5, KOYU))

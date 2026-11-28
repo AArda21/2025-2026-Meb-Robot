@@ -4,7 +4,7 @@ const intKind = (m) => /long\s+long|u?int64_t/.test(m) ? 't' : /unsigned\s+long|
 const WRAPF = { t: '__i', U: '__wul', L: '__wl', B: '__wb', W: '__wu', I: '__wi' };
 const isIntType = (m) => /\b(int|long|short|byte|word|unsigned|size_t|u?int\d+_t)\b/.test(m) && !/\b(float|double)\b/.test(m);
 const GEN_BUILTINS = ['delay', 'delayMicroseconds', 'pulseIn', 'pulseInLong'];
-const GEN_METHODS = ['ping_cm', 'ping', 'ping_in', 'ping_median'];
+const GEN_METHODS = ['ping_cm', 'ping', 'ping_in', 'ping_median', 'readStringUntil', 'readString', 'parseInt', 'parseFloat'];
 
 function mask(src) {
   const lits = []; let out = '', i = 0;
@@ -45,6 +45,75 @@ function findStmtEnd(t, k) { // depth-0 ';'
   return t.length - 1;
 }
 
+
+/* C++ class → düz C: alanlar struct olur, metotlar "Sinif__metot(__self, ...)" fonksiyonlarına,
+   yapıcı "Sinif__init(__self, ...)" olur. Global nesnelerin yapıcıları setup() başında çağrılır (C++'ta setup'tan önce çalışır). */
+function flattenClasses(t, warnings) {
+  const classes = {}; const re = /(?<![\w.])class\s+(\w+)\s*(?::\s*(?:public|private|protected)?\s*\w+\s*)?\{/g; let m;
+  const out = []; let last = 0;
+  while ((m = re.exec(t))) {
+    const name = m[1], ob = t.indexOf('{', m.index + m[0].length - 1), cb = matchBracket(t, ob); if (cb < 0) continue;
+    let end = cb + 1; const semi = t.slice(end).match(/^\s*;/); if (semi) end += semi[0].length;
+    if (/:\s*(?:public|private|protected)?\s*\w+\s*\{$/.test(m[0])) warnings.push(`'${name}' sınıfı kalıtım kullanıyor: üst sınıfın metotları simülatörde yok.`);
+    let body = t.slice(ob + 1, cb).replace(/\b(public|private|protected)\s*:/g, '');
+    const C = { name, fields: [], inits: [], methods: [], ctors: [] }; let i = 0;
+    while (i < body.length) {
+      const rest = body.slice(i); const ws = rest.match(/^\s*/)[0].length; if (i + ws >= body.length) break; i += ws;
+      let j = i, d = 0; while (j < body.length) { const c = body[j]; if (c === '(') d++; else if (c === ')') d--; else if (d === 0 && (c === ';' || c === '{')) break; j++; }
+      const head = body.slice(i, j).trim();
+      if (body[j] === '{') { const e = matchBracket(body, j); const fb = body.slice(j + 1, e); let k = e + 1; const sm = body.slice(k).match(/^\s*;/); if (sm) k += sm[0].length;
+        const hm = head.match(/^([\s\S]*?)\b(~?\w+)\s*\(([^()]*)\)\s*(?:const\s*)?(?::([\s\S]*))?$/);
+        if (hm) { if (hm[2] === name) C.ctors.push({ params: hm[3], initList: hm[4] || '', body: fb }); else if (hm[2][0] !== '~') C.methods.push({ ret: hm[1].replace(/\b(virtual|inline|static)\b/g, '').trim() || 'void', name: hm[2], params: hm[3], body: fb }); }
+        i = k; continue; }
+      if (head && !/\(/.test(head)) { const dm = head.replace(/\b(static|const|volatile|mutable)\b/g, ' ').match(/^([\w\s*&<>]+?)\s+([\s\S]+)$/);
+        if (dm) for (const part of splitTop(dm[2])) { const pm = part.trim().match(/^[*&]?\s*(\w+)\s*((?:\[[^\]]*\])*)\s*(?:=\s*([\s\S]+))?$/); if (pm) { C.fields.push({ type: dm[1].trim(), name: pm[1], dims: pm[2] }); if (pm[3] !== undefined) C.inits.push(`__self.${pm[1]} = ${pm[3]};`); } } }
+      else if (head && /\(/.test(head)) { const pm = head.match(/\b(\w+)\s*\(/); if (pm && pm[1] !== name) C.protos = (C.protos || []).concat(pm[1]); }
+      i = j + 1;
+    }
+    classes[name] = C; out.push(t.slice(last, m.index)); out.push('\u0003' + name + '\u0003'); last = end;
+  }
+  if (!Object.keys(classes).length) return { t, setupInits: [] };
+  out.push(t.slice(last)); t = out.join('');
+  // Sınıf dışında tanımlanan metotlar: int Motor::iki() { ... }
+  t = t.replace(/(?<![\w.])([\w][\w\s*&]*?)\s+(\w+)::(~?\w+)\s*\(([^()]*)\)\s*(?:const\s*)?(?::([^{]*))?\{/g, (all, ret, cn, mn, params, il) => {
+    const C = classes[cn]; if (!C) return all; const ob = 0; return `\u0004${cn}\u0004${mn}\u0004${params}\u0004${il || ''}\u0004${ret}\u0004{`; });
+  t = t.replace(/(?<![\w.])(\w+)::(\w+)\s*\(([^()]*)\)\s*(?::([^{]*))?\{/g, (all, cn, mn, params, il) => classes[cn] && cn === mn ? `\u0004${cn}\u0004${mn}\u0004${params}\u0004${il || ''}\u0004void\u0004{` : all);
+  { let k; while ((k = t.indexOf('\u0004')) >= 0) { const parts = t.slice(k + 1).split('\u0004'); const [cn, mn, params, il, ret] = parts; const ob = t.indexOf('{', k + 1 + parts.slice(0, 5).join('\u0004').length); const cb = matchBracket(t, ob);
+    const C = classes[cn]; const fb = t.slice(ob + 1, cb); if (mn === cn) C.ctors.push({ params, initList: il, body: fb }); else C.methods.push({ ret: ret.trim(), name: mn, params, body: fb }); t = t.slice(0, k) + t.slice(cb + 1); } }
+  const memberRx = (C, shadow) => { const names = C.fields.map(f => f.name).filter(n => !shadow.has(n)); return names.length ? new RegExp(`(?<![\\w.$>])(${names.join('|')})\\b(?!\\s*\\()`, 'g') : null; };
+  const methodNames = (C) => C.methods.map(x => x.name).concat(C.protos || []);
+  const fixBody = (C, body, params) => { const shadow = new Set(splitTop(params).map(x => (x.split('=')[0].replace(/\[[^\]]*\]/g, '').trim().split(/[\s*&]+/).pop() || '')).filter(Boolean));
+    body = body.replace(/\bthis\s*->\s*/g, '__self.').replace(/\(\s*\*\s*this\s*\)\s*\./g, '__self.');
+    const rx = memberRx(C, shadow); if (rx) body = body.replace(rx, '__self.$1');
+    const mn = methodNames(C); if (mn.length) body = body.replace(new RegExp(`(?<![\\w.$>])(${mn.join('|')})\\s*\\(\\s*(\\)?)`, 'g'), (a, n, close) => `${C.name}__${n}(__self${close ? ')' : ', '}`);
+    return body; };
+  const flat = Object.values(classes).map(C => {
+    let s2 = `struct ${C.name} { ${C.fields.map(f => `${f.type} ${f.name}${f.dims};`).join(' ')} };\n`;
+    const ctors = C.ctors.length ? C.ctors : [{ params: '', initList: '', body: '' }];
+    for (const k of ctors) { const il = splitTop(k.initList || '').map(x => x.trim()).filter(Boolean).map(x => { const q = x.match(/^(\w+)\s*[({]([\s\S]*)[)}]$/); return q ? `__self.${q[1]} = ${q[2]};` : ''; }).join(' ');
+      s2 += `void ${C.name}__init(${C.name} __self${k.params.trim() && k.params.trim() !== 'void' ? ', ' + k.params : ''}) { ${C.inits.join(' ')} ${il} ${fixBody(C, k.body, k.params)} }\n`; }
+    for (const f of C.methods) s2 += `${f.ret} ${C.name}__${f.name}(${C.name} __self${f.params.trim() && f.params.trim() !== 'void' ? ', ' + f.params : ''}) {${fixBody(C, f.body, f.params)}}\n`;
+    return [C.name, s2]; });
+  for (const [cn, s2] of flat) t = t.replace('\u0003' + cn + '\u0003', s2);
+  // Nesne bildirimleri ve metot çağrıları
+  const inst = {}; const setupInits = [];
+  for (const cn of Object.keys(classes)) {
+    t = t.replace(new RegExp(`(?<![\\w.])${cn}\\s*\\*\\s*(\\w+)\\s*=\\s*&?\\s*(\\w+)\\s*;`, 'g'), (a, v, src) => { inst[v] = cn; return `${cn} ${v} = ${src};`; });
+    t = t.replace(new RegExp(`(?<![\\w.:])${cn}\\s+(?!__init|__)([^;(){}]+?(?:\\([^;{}]*\\))?(?:\\s*,\\s*\\w+\\s*(?:\\([^;{}]*\\))?)*)\\s*;`, 'g'), (a, decls, off, str) => {
+      const depth = (str.slice(0, off).match(/\{/g) || []).length - (str.slice(0, off).match(/\}/g) || []).length;
+      const res = []; for (const d of splitTop(decls)) { const q = d.trim().match(/^(\w+)\s*(\[[^\]]*\])?\s*(?:\(([\s\S]*)\))?$/); if (!q) return a; inst[q[1]] = cn;
+        if (q[2]) { res.push(`struct ${cn} ${q[1]}${q[2]};`); continue; }
+        res.push(`struct ${cn} ${q[1]};`); const call = `${cn}__init(${q[1]}${q[3] && q[3].trim() ? ', ' + q[3] : ''});`; if (depth > 0) res.push(call); else setupInits.push(call); }
+      return res.join(' '); });
+  }
+  const names = Object.keys(inst); if (names.length) {
+    t = t.replace(new RegExp(`(?<![\\w.$])(${names.join('|')})((?:\\s*\\[[^\\]]*\\])?)\\s*(?:\\.|->)\\s*(\\w+)\\s*\\(\\s*(\\)?)`, 'g'), (a, v, idx, mn, close) => { const C = classes[inst[v]]; if (!methodNames(C).includes(mn)) return a; return `${C.name}__${mn}(${v}${idx}${close ? ')' : ', '}`; });
+    t = t.replace(new RegExp(`(?<![\\w.$])(${names.join('|')})\\s*->`, 'g'), '$1.');
+  }
+  if (setupInits.length) { const sm = t.match(/void\s+setup\s*\(\s*\)\s*\{/); if (sm) t = t.replace(sm[0], sm[0] + ' ' + setupInits.join(' ')); else warnings.push('Global nesnelerin yapıcıları setup() bulunamadığı için çağrılmadı.'); }
+  return { t, setupInits };
+}
+
 function transpile(src) {
   let { code: t, lits } = mask(src.replace(/\r/g, ''));
   const warnings = [];
@@ -57,6 +126,8 @@ function transpile(src) {
     if (/^\s*#/.test(line)) { warnings.push('Yok sayılan satır: ' + line.trim()); return ''; }
     return line;
   }).join('\n');
+  // 1a) class → düz C
+  ({ t } = flattenClasses(t, warnings));
   // 1b) enum → sabitler; enum adları int gibi davranır
   const enumNames = [];
   t = t.replace(/(?<![\w.])enum\s+(?:class\s+)?(\w+)?\s*(?::\s*\w+\s*)?\{([^}]*)\}\s*(\w+)?\s*;/g, (all, name, body, varName) => {
@@ -90,7 +161,7 @@ function transpile(src) {
     let k; while ((k = t.indexOf(`__SARR_${sn}{`)) >= 0) { const o = k + `__SARR_${sn}`.length; const c = matchBracket(t, o); if (c < 0) break; const inner = t.slice(o + 1, c); const items = splitTop(inner).map(x => x.trim()).filter(Boolean).map(x => x.startsWith('{') ? `new ${sn}(${x.slice(1, -1)})` : x); t = t.slice(0, k) + '[' + items.join(', ') + ']' + t.slice(c + 1); }
   }
   // 2) Nesneler (Servo, NewPing)
-  t = t.replace(/(?<![\w.])(Servo|NewPing|Adafruit_NeoPixel)\s+(?=[A-Za-z_])([^;]+);/g, (all, cls, decl) => {
+  t = t.replace(/(?<![\w.])(Servo|NewPing|Adafruit_NeoPixel|SoftwareSerial)\s+(?=[A-Za-z_])([^;]+);/g, (all, cls, decl) => {
     const ds = splitTop(decl).map(d => { const m = d.trim().match(/^(\w+)\s*(?:\(([\s\S]*)\))?$/); return m ? `${m[1]} = new __CLS_${cls}(${m[2] || ''})` : d; });
     return `let ${ds.join(', ')};`;
   });
@@ -104,7 +175,7 @@ function transpile(src) {
   t = t.replace(/(?<![\w.])(?:float|double)\s*\(/g, 'Number(');
   t = t.replace(/(?<![\w.])(?:volatile|PROGMEM|register)\s+/g, '');
   // 5) Fonksiyon tanımları → generator
-  const funcs = [];
+  const funcs = [], refFuncs = [];
   const reDef = new RegExp(`(?<![\\w.])(${TYPES})\\s+(\\w+)\\s*\\(([^()]*)\\)\\s*(?:const\\s*)?\\{`, 'g');
   const defCount = {}; for (const m of t.matchAll(reDef)) defCount[m[2]] = (defCount[m[2]] || 0) + 1;
   const overloads = {};
@@ -113,6 +184,12 @@ function transpile(src) {
     const cp = convParams(params); let fname = name;
     if (defCount[name] > 1) { const n = cp ? cp.split(',').length : 0; const L = (overloads[name] = overloads[name] || []); const same = L.filter(o => o.n === n).length; fname = `${name}__a${n}` + (same ? '_' + same : ''); L.push({ n, f: fname, fl: /\b(float|double)\b/.test(params), st: /\bString\b|char\s*\*/.test(params) }); }
     funcs.push(name);
+    { /* referans (int &x) ve işaretçi (int *p) parametreleri: çağıranın değişkenine bağlanacak */
+      const refs = []; splitTop(params).forEach((x, i) => { const left = (x.split('=')[0] || '');
+        if (!/\b(int|long|short|byte|word|unsigned|float|double|bool|boolean|char|size_t|u?int\d+_t)\b/.test(left)) return;
+        const nm = left.replace(/\[[^\]]*\]/g, '').trim().split(/[\s*&]+/).pop();
+        if (/&/.test(left)) refs.push({ i, n: nm, ptr: false }); else if (/\*/.test(left) && !/\bchar\b/.test(left)) refs.push({ i, n: nm, ptr: true }); });
+      if (refs.length) refFuncs.push({ name, fname, refs }); }
     return `function* ${fname}(${cp}) {${isIntType(ty) ? '\u0002' + intKind(ty) : ''}`;
   });
   // 6) Prototipler
@@ -190,6 +267,28 @@ function transpile(src) {
       const o = k - 1; const c = matchBracket(t, o); const W = WRAPF[t[k + 1]] || '__i';
       let body = t.slice(k + 2, c).replace(/\breturn\s+([^;]+);/g, `return ${W}($1);`);
       t = t.slice(0, k) + body + t.slice(c);
+    }
+  }
+  // 11b) Referans ve işaretçi parametreler: gövdede x → x.v, çağrıda değişken {get v, set v} kutusuna sarılır
+  for (const R of refFuncs) {
+    if (R.fname !== R.name) { warnings.push(`'${R.name}' hem aşırı yüklenmiş hem referans/işaretçi parametreli: değişikliği çağırana yansımayabilir.`); continue; }
+    const hi = t.indexOf(`function* ${R.name}(`); if (hi < 0) continue;
+    const ob = t.indexOf('{', matchBracket(t, t.indexOf('(', hi))); const cb = matchBracket(t, ob); if (ob < 0 || cb < 0) continue;
+    let body = t.slice(ob + 1, cb);
+    for (const r of R.refs) {
+      if (r.ptr) body = body.replace(new RegExp(`\\*\\s*${r.n}\\b`, 'g'), (m, off, str) => { const pre = str.slice(0, off).replace(/\s+$/, ''); const c = pre.slice(-1); return (!c || /[(=,;{}+\-*/%!&|<>?:\[]/.test(c) || /\breturn$/.test(pre)) ? `${r.n}.v` : m; });
+      else body = body.replace(new RegExp(`(?<![\\w.$])${r.n}\\b(?!\\s*:)`, 'g'), `${r.n}.v`);
+    }
+    t = t.slice(0, ob + 1) + body + t.slice(cb);
+    const calls = []; let m; const re = new RegExp(`(?<![\\w.$])${R.name}\\s*\\(`, 'g');
+    while ((m = re.exec(t))) if (!/function\*\s*$/.test(t.slice(Math.max(0, m.index - 12), m.index))) calls.push(m.index);
+    for (const s0 of calls.reverse()) {
+      const o = t.indexOf('(', s0), c = matchBracket(t, o); if (c < 0) continue;
+      const args = splitTop(t.slice(o + 1, c));
+      for (const r of R.refs) { if (r.i >= args.length) continue; let a = args[r.i].trim();
+        if (r.ptr) { if (!a.startsWith('&')) continue; a = a.slice(1).trim(); }
+        args[r.i] = /^[A-Za-z_$][\w$]*(?:\s*(?:\.\s*\w+|\[[^\]]*\]))*$/.test(a) ? ` {get v(){return ${a}}, set v(__x){${a}=__x}}` : ` {v:(${a})}`; }
+      t = t.slice(0, o + 1) + args.join(',') + t.slice(c);
     }
   }
   // 12) Zaman tüketen çağrıları yield* ile sar

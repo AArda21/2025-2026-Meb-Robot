@@ -21,6 +21,14 @@ function makeMatch3D(R) {
       const F = RULES.FIELD, E = this.field; const W = new R.World({ x: 0, y: 0, z: -RULES.G }); W.timestep = this.dt;
       try { if (W.integrationParameters && 'numSolverIterations' in W.integrationParameters) W.integrationParameters.numSolverIterations = (globalThis.ITERS || 2); /* Rapier 0.12'de çok yineleme + küçük adım kayma sürtünmesini zayıflatıyor (yumurtalar buz gibi kayıyordu) */ } catch (e) { }
       this.world = W; this.eggByCollider = new Map(); this.robotByCollider = new Map(); this.wallColliders = new Set();
+      /* tek yönlü kapakçıklar: yumurta parçanın dış tarafındaysa temas yok sayılır (içeri girer), içerideyse normal çarpışır */
+      this.tekYon = new Map(); this.evq = R.EventQueue ? new R.EventQueue(true) : null;
+      this.hooks = { filterContactPair: (h1, h2) => { const f = this.tekYon.get(h1) || this.tekYon.get(h2); const ok = R.SolverFlags ? R.SolverFlags.COMPUTE_IMPULSE : 1; if (!f) return ok;
+          /* NOT: adım sırasında Rapier gövdelerine (translation() vb.) erişmek "recursive use" hatası verir; bu yüzden JS tarafındaki son konumlar kullanılır */
+          const e = this.eggByCollider.get(this.tekYon.get(h1) ? h2 : h1); if (!e) return ok; const s = f.rb.state, ct = Math.cos(s.th), st = Math.sin(s.th);
+          const cx = s.x + ct * f.p.x - st * f.p.y, cy = s.y + st * f.p.x + ct * f.p.y, ox = ct * f.p.tekYon[0] - st * f.p.tekYon[1], oy = st * f.p.tekYon[0] + ct * f.p.tekYon[1];
+          return SIM.tekYonIceride(e, f.rb, f.p, (e.x - cx) * ox + (e.y - cy) * oy) ? ok : null; },
+        filterIntersectionPair: () => true };
       const fb = W.createRigidBody(R.RigidBodyDesc.fixed());
       W.createCollider(fr(R.ColliderDesc.cuboid(F / 2 + 0.1, F / 2 + 0.1, 0.02).setTranslation(F / 2, F / 2, -0.02), 1.0).setCollisionGroups(grp(G_FLOOR, 0xffff)), fb);
       const t = 0.02, H = RULES.WALL_H;
@@ -46,7 +54,9 @@ function makeMatch3D(R) {
       for (const p of rb.parts) {
         if (p.auto || (p.servoPin != null && p.pivot) || !p.solid) continue;
         const hz = Math.max(0.002, (p.z1 - p.z0) / 2);
-        addCol(fr(R.ColliderDesc.cuboid(p.hx, p.hy, hz).setTranslation(p.x, p.y, (p.z0 + p.z1) / 2 - wr).setRotation(qYaw(p.ang)).setDensity(0), E.muRobotEgg, 0.2), ch);
+        const cdP = fr(R.ColliderDesc.cuboid(p.hx, p.hy, hz).setTranslation(p.x, p.y, (p.z0 + p.z1) / 2 - wr).setRotation(qYaw(p.ang)).setDensity(0), E.muRobotEgg, 0.2);
+        if (p.tekYon && R.ActiveHooks) cdP.setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS);
+        const colP = addCol(cdP, ch); if (p.tekYon) this.tekYon.set(colP.handle, { rb, p });
       }
       if (rb.model3d && rb.model3d.carpisma && rb.model3d.pos && R.ColliderDesc.convexHull) {
         const src = rb.model3d.pos, step = Math.max(3, Math.floor(src.length / 3 / 3000) * 3), pts = [];
@@ -121,7 +131,7 @@ function makeMatch3D(R) {
         }
         if (rb.calib && rb.calib.donus) { const q = rb.body.rotation(), up = qRot(q, [0, 0, 1]), av = rb.body.angvel(); const wu = av.x * up[0] + av.y * up[1] + av.z * up[2]; const dw = SIM.calibYaw(rb, wu, dt); if (dw) { const j = dw * rb.inertia; rb.body.applyTorqueImpulse({ x: up[0] * j, y: up[1] * j, z: up[2] * j }, true); } }
       }
-      this.world.step();
+      if (this.tekYon.size && this.evq) this.world.step(this.evq, this.hooks); else this.world.step();
       for (const rb of this.robots) this.syncRobot(rb);
       this.syncEggs();
       this.time += dt; this.afterStep(dt);

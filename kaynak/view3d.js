@@ -160,9 +160,16 @@ function makeView3D(THREE, host) {
       if (rb.led) for (const k of ['r', 'b', 'pin']) if (rb.led[k] != null) add([rb.led.x, rb.led.y, rb.led.z - wr], rb.led[k]);
       if (drv) for (const k of ['L', 'R']) for (const val of Object.values(rb.driver[k])) if (val != null) add(drv._top, val);
     }
+    { /* takım rozeti: iki robot aynı renkteyken hangisinin hangi köşe olduğu anlaşılsın diye robotun üstünde, kameraya dönük */
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); const kir = rb.team === 'red';
+      g.fillStyle = kir ? '#c1121c' : '#25356b'; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 34px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(kir ? 'K' : 'M', 32, 34);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+      v.badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: false })); v.badge.scale.set(0.045, 0.045, 1); v.badge.renderOrder = 10;
+      v.badgeZ = Math.max(0.08, ...rb.parts.concat(rb.visualParts || []).map(q => q.z1 || 0)) + 0.05; scene.add(v.badge); }
     robotViews.set(rb, v);
   }
-  function clearRobots() { for (const v of robotViews.values()) { scene.remove(v.group); v.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } robotViews.clear(); }
+  function clearRobots() { for (const v of robotViews.values()) { scene.remove(v.group); if (v.badge) { scene.remove(v.badge); v.badge.material.map.dispose(); v.badge.material.dispose(); } v.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } robotViews.clear(); }
 
   // ---- Işınlar ve iz ----
   const rayGeo = new THREE.BufferGeometry(); rayGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600), 3)); rayGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600), 3));
@@ -219,7 +226,7 @@ function makeView3D(THREE, host) {
       const seg = (x1, y1, z1, x2, y2, z2, c) => { if (n >= 198) return; colTmp.setHex(c); pos.set([x1, y1, z1, x2, y2, z2], n * 6); col.set([colTmp.r, colTmp.g, colTmp.b, colTmp.r, colTmp.g, colTmp.b], n * 6); n++; };
       sim.robots.forEach((rb, ri) => {
         const v = robotViews.get(rb); if (!v) return; const robot = v.group; const s = rb.state;
-        robot.position.set(s.x, s.y, s.z ?? rb.wheelR);
+        robot.position.set(s.x, s.y, s.z ?? rb.wheelR); if (v.badge) { v.badge.position.set(s.x, s.y, v.badgeZ); v.badge.visible = opts.rozet !== false; }
         if (s.q) robot.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w); else robot.quaternion.setFromAxisAngle(zAxis, s.th);
         for (const m of v.parts) { const pp = rb.partPose(m.userData.p); m.position.set(pp.cx, pp.cy, m.userData.zc); m.rotation.set(0, 0, pp.a); }
         for (const { g, side, ax } of v.wheelG) { const sy = side === 'L' ? 1 : -1, wi = rb.wheelInfo[side]; g.position.set(ax, sy * rb.track / 2, 0); g.rotation.set(0, wi.spin || 0, 0); g.children[0].material.color.set(opts.rays && wi.slip ? 0x7f1d1d : (rb.wheelLook && rb.wheelLook.lastik) || 0x1b1c1f); }

@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='9' width='24' height='15' rx='4' fill='%23f2c200'/%3E%3Ccircle cx='9' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='23' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='16' cy='5' r='3' fill='%23d81f26'/%3E%3C/svg%3E">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MEB Robot V4.9.0</title>
+<title>MEB Robot V4.10.0</title>
 <style>
 /* VOICE: atölye defteri — sade, aydınlık, işe odaklı
    IDEA: robot yarışma masası; saha ortada, robot kartları yanında
@@ -101,11 +102,27 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
 .robot-sihirbaz::backdrop { background:#0a1521b8; }
 .robot-cizim { display:block; width:100%; max-width:620px; height:auto; border-radius:10px; margin:8px 0; }
 .robot-sihirbaz > .row:last-child { position:sticky; bottom:-16px; background:inherit; padding:8px 0; }
+  .msg:empty { display: none; }
+  #pDesc { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 0; height: auto; white-space: normal; }
+  /* Uzun sayfalarda katlanabilir bölümler ve bölüme atlama düğmeleri */
+  .bolum-bar { position: sticky; top: 52px; z-index: 4; display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px; margin-bottom: 4px; background: var(--bg); scrollbar-width: none; }
+  .bolum-bar::-webkit-scrollbar { display: none; }
+  .bolum-bar .chip { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; min-height: 34px; }
+  .card > h2.katla { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; user-select: none; }
+  .card > h2.katla::after { content: '▾'; color: var(--mute); font-size: 14px; transition: transform .15s; }
+  .card.kapali > h2.katla::after { transform: rotate(-90deg); }
+  .card.kapali > :not(h2) { display: none !important; }
+  .card.kapali > h2 { margin-bottom: 0; }
+  @media (prefers-reduced-motion: reduce) { .card > h2.katla::after { transition: none; } }
+  /* Robotlar: az kullanılan işlemler "Diğer" menüsünde (telefonda araç çubuğu 3 satır kaplıyordu) */
+  details.diger { position: relative; } details.diger > summary { list-style: none; cursor: pointer; } details.diger > summary::-webkit-details-marker { display: none; }
+  .diger-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+  .diger-menu .btn { justify-content: flex-start; text-align: left; width: 100%; }
 </style>
 </head>
 <body>
 <header>
-  <h1>MEB Robot <span class="ver">V4.9.0</span></h1>
+  <h1>MEB Robot <span class="ver">V4.10.0</span></h1>
   <button class="btn sm" id="bGuide" style="margin-left:6px" title="Rehber" aria-label="Rehber">?</button>
   <div class="hud"><span class="chip" id="hTime">0:00</span><span class="chip r" id="hRed">K 0</span><span class="chip b" id="hBlue">M 0</span></div>
 </header>
@@ -177,13 +194,15 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
     <div class="card">
       <div class="row" style="margin-top:0">
         <label class="f" style="flex:1 1 200px">Robot profili<select id="selProfile"></select></label>
-        <button class="btn sm" id="bNew">+ Yeni robot</button><button class="btn sm" id="bWizard">Robotunu tanıt</button><button class="btn sm" id="bDup">Çoğalt</button>
-        <button class="btn sm" id="bExport">Dışa aktar</button><label class="btn sm">İçe aktar<input type="file" id="fImport" accept=".json,.txt" hidden></label>
+        <button class="btn sm" id="bNew">+ Yeni robot</button><button class="btn sm" id="bWizard">Robotunu tanıt</button>
         <button class="btn sm" id="bUndo" title="Son değişikliği geri al">↶ Geri al</button>
-        <button class="btn sm" id="bDefaults" title="Uygulamadaki en güncel örnek robotları ekler">Hazır örnekler</button>
-        <button class="btn sm danger" id="bDel">Sil</button>
+        <details class="diger"><summary class="btn sm" aria-label="Diğer robot işlemleri">Diğer ▾</summary><div class="diger-menu">
+          <button class="btn sm" id="bDup">Çoğalt</button>
+          <button class="btn sm" id="bExport">Dosyaya kaydet (dışa aktar)</button><label class="btn sm">Dosyadan yükle (içe aktar)<input type="file" id="fImport" accept=".json,.txt" hidden></label>
+          <button class="btn sm" id="bDefaults" title="Uygulamadaki en güncel örnek robotları ekler">Hazır örnekleri ekle</button>
+          <button class="btn sm danger" id="bDel">Bu robotu sil</button></div></details>
       </div>
-      <div class="fields"><label class="f" style="flex:1 1 220px">Ad<input type="text" id="pName"></label><label class="f" style="flex:3 1 260px">Açıklama<input type="text" id="pDesc"></label></div>
+      <div class="fields"><label class="f" style="flex:1 1 220px">Ad<input type="text" id="pName"></label><label class="f" style="flex:3 1 260px">Açıklama<textarea id="pDesc" rows="2" style="resize:vertical"></textarea></label></div>
     </div>
     <div class="seg" id="seg"><button data-s="kod" class="on">Kod</button><button data-s="mekanik">Mekanik</button><button data-s="devre">Devre</button></div>
     <div id="secKod"></div>

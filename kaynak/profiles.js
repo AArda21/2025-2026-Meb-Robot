@@ -560,9 +560,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -573,9 +575,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -586,9 +590,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -599,9 +605,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -612,9 +620,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -625,9 +635,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -638,9 +650,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -651,9 +665,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -664,9 +680,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Tek yönlü kapakçık",
@@ -677,9 +695,11 @@ const DEFAULT_PROFILES = [
      "z0": 0.35,
      "z1": 2.6,
      "renk": "#1b1c1f",
-     "kati": false,
-     "gorsel": true,
-     "malzeme": "kaucuk"
+     "malzeme": "kaucuk",
+     "tek_yon": [
+      1,
+      0
+     ]
     },
     {
      "ad": "Sol iç huni",

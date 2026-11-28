@@ -176,4 +176,22 @@ for (const id of ['kirmizi4', 'yesil_buldozer', 'mavi_huni', 'siyah_kutu', 'ahsa
   const m = new SIM.Match({ profiles: { red: p }, saha: { tohum: 5 } }); m.compileAll(); let yol = 0, px = m.robots[0].state.x, py = m.robots[0].state.y;
   while (m.time < 15) { m.step(m.dt); const st = m.robots[0].state; yol += Math.hypot(st.x - px, st.y - py); px = st.x; py = st.y; }
   ok(yol > 1, p.ad + ' 15 sn içinde 1 m bile yol almadı'); }
+// 10) Arduino dili: referans/işaretçi, class, sprintf, kartlar arası UART (yol haritası 0.1)
+{ const calis = (kod, sure = 0.5, nano = null, bag = []) => { const A = JSON.parse(JSON.stringify(nano ? P.find(p => p.id === 'eski2025') : P[0])); A.kartlar[0].kod = kod; if (nano) { A.kartlar[1].kod = nano; A.kart_baglantilari = bag; }
+    const m = new SIM.Match({ profiles: { red: A } }); const e = m.compileAll(); if (e.length) return 'DERLENMEDİ ' + JSON.stringify(e).slice(0, 200); while (m.time < sure) m.step(m.dt); return m.robots[0].serial.filter(x => !nano || x.b === 'nano').map(x => x.txt).join(' | '); };
+  const bek = (ad, got, want) => { ok(got === want, `dil: ${ad} → "${got}" (beklenen "${want}")`); };
+  bek('referans/işaretçi', calis('void takas(int &a,int &b){int t=a;a=b;b=t;} void art(int *p){(*p)++;} int a=5,b=9; void setup(){Serial.begin(9600); takas(a,b); art(&b); Serial.println(a*100+b);} void loop(){}'), '906');
+  bek('class', calis('class S{ int n; public: S(int x):n(x){} void art(){n++;} int d(){return n;} }; S s(4); void setup(){Serial.begin(9600); s.art(); Serial.println(s.d());} void loop(){}'), '5');
+  bek('sprintf', calis('char b[24]; void setup(){Serial.begin(9600); sprintf(b,"%03d-%s",7,"ok"); Serial.println(b);} void loop(){}'), '007-ok');
+  bek('UART Mega→Nano', calis('void setup(){Serial1.begin(9600);} void loop(){Serial1.println(42); delay(300);}', 0.5, 'void setup(){Serial.begin(9600);} void loop(){ if(Serial.available()){ int x=Serial.parseInt(); Serial.println(x+1);} }', [['mega:18', 'nano:0']]).split(' | ')[0], '43'); }
+// 11) Kod sağlığı: test modunda kalmış kod yakalanıyor (yol haritası 0.2)
+{ const T2 = JSON.parse(JSON.stringify(P.find(p => p.id === 'eski2025'))); T2.kartlar[0].kod = fs.readFileSync(path.join(__dirname, '..', 'ornek_kodlar', 'antalya_mega_duzeltilmis.ino'), 'utf8');
+  const it = SIM.staticChecks(T2).items; ok(it.some(i => /yorum satırına alınmış/.test(i.txt)), 'test modundaki kod uyarısı çıkmadı');
+  ok(!SIM.staticChecks(P.find(p => p.id === 'eski2025')).items.some(i => /yorum satırına alınmış/.test(i.txt)), 'oyun modu kodunda yanlış alarm'); }
+// 12) Tek yönlü kapakçık: içeri alınan yumurta robot geri gidince dışarıda kalmamalı (yol haritası 0.4.1)
+{ const A = JSON.parse(JSON.stringify(P.find(p => p.id === 'eski2025'))); A.mekanik.hazne.var = false; A.kartlar[1].kod = 'void setup(){} void loop(){}';
+  A.kartlar[0].kod = 'void setup(){ pinMode(7,OUTPUT); pinMode(2,OUTPUT); digitalWrite(7,HIGH); digitalWrite(2,HIGH); analogWrite(6,110); analogWrite(3,110); delay(1500); analogWrite(6,0); analogWrite(3,0); delay(300); analogWrite(5,110); analogWrite(4,110); delay(1500); analogWrite(5,0); analogWrite(4,0); } void loop(){}';
+  const s0 = new SIM.Match({ profiles: { red: A } }).robots[0].state; const m = new SIM.Match({ profiles: { red: A }, saha: { ozel: [{ kind: 'red', x: s0.x + Math.cos(s0.th) * 0.26, y: s0.y + Math.sin(s0.th) * 0.26 }] } }); m.compileAll();
+  while (m.time < 3.6) m.step(m.dt); const e = m.eggs[0], s = m.robots[0].state; const lx = (e.x - s.x) * Math.cos(s.th) + (e.y - s.y) * Math.sin(s.th);
+  console.log(`Tek yönlü kapakçık: geri gidişten sonra yumurta robota göre x = ${(lx * 100).toFixed(1)} cm`); ok(lx < 0.12, 'tek yönlü kapakçık yumurtayı tutmadı'); }
 console.log(hata ? `\n${hata} TEST BAŞARISIZ` : '\nTÜM TESTLER GEÇTİ'); process.exit(hata ? 1 : 0);

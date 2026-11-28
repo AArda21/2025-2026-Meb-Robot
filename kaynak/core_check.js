@@ -15,6 +15,18 @@ function staticChecks(profile) {
   const out = []; const add = (cat, level, txt) => out.push({ cat, level, txt });
   let rb; try { rb = new Robot(profile, 'red', { robots: [], eggs: [], zoneOf: () => null }); rb.reset({ x: 1, y: 1, th: 0 }); } catch (e) { add('Genel', 'err', 'Profil okunamadı: ' + e.message); return { items: out }; }
   const cmS = (v) => (v * 100).toFixed(1) + ' cm';
+  // --- Kod sağlığı: test modunda kalmış kod, hiç çağrılmayan fonksiyonlar ---
+  for (const b of (profile.kartlar || [])) { const raw = String(b.kod || '');
+    const govde = (ad) => { const m = raw.match(new RegExp(`void\\s+${ad}\\s*\\(\\s*\\)\\s*\\{`)); if (!m) return ''; let d = 0, i = m.index + m[0].length - 1; for (; i < raw.length; i++) { if (raw[i] === '{') d++; else if (raw[i] === '}' && --d === 0) break; } return raw.slice(m.index + m[0].length, i); };
+    for (const ad of ['setup', 'loop']) { const g = govde(ad); if (!g) continue;
+      const yorumlu = []; for (const c of g.matchAll(/\/\*[\s\S]*?\*\//g)) yorumlu.push(...c[0].split('\n')); for (const c of g.matchAll(/^\s*\/\/(.*)$/gm)) yorumlu.push(c[1]);
+      const kodSatiri = yorumlu.filter(x => /[;{}]\s*$|\w+\s*\([^)]*\)\s*;/.test(x)).length;
+      const canli = g.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').split('\n').filter(x => /\S/.test(x) && /[;{}]/.test(x)).length;
+      if (kodSatiri >= 6 && kodSatiri > canli) add('Kod', 'warn', `[${b.id}] ${ad}() içinde ${kodSatiri} satır kod yorum satırına alınmış, çalışan ise sadece ${canli} satır. Kod test modunda mı kaldı? Yarışmadan önce oyun kodunu açtığından emin ol.`); }
+    const src0 = raw.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"/g, '""');
+    const tanim = [...src0.matchAll(/(?<![\w.])(?:void|int|long|float|double|bool|boolean|byte|char|String|unsigned\s+long|unsigned\s+int|uint8_t|uint16_t|uint32_t)\s+(\w+)\s*\([^()]*\)\s*\{/g)].map(m => m[1]).filter(n => !['setup', 'loop', 'if', 'while', 'for', 'switch'].includes(n));
+    const kullanilmayan = [...new Set(tanim)].filter(n => (src0.match(new RegExp(`(?<![\\w.])${n}\\b`, 'g')) || []).length <= tanim.filter(x => x === n).length);
+    if (kullanilmayan.length) add('Kod', 'info', `[${b.id}] Tanımlı ama hiç çağrılmayan fonksiyon: ${kullanilmayan.slice(0, 8).join(', ')}${kullanilmayan.length > 8 ? ` ve ${kullanilmayan.length - 8} tane daha` : ''}.` + (kullanilmayan.length >= 3 ? ' Oyun mantığı yorum satırında kalmış olabilir.' : '')); }
   // --- Kod: Arduino'ya özgü sinsi hatalar ---
   for (const b of (profile.kartlar || [])) { const src = String(b.kod || '').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     const ints = new Set(); for (const m of src.matchAll(/(?<![\w.])(?:(?:unsigned|signed|const|static|volatile)\s+)*(int|short|byte|word|int16_t|uint8_t|uint16_t|unsigned)\s+([\w\s,=\[\]]+?);/g)) { if (/unsigned\s+long/.test(m[0])) continue; for (const d of m[2].split(',')) { const n = (d.trim().match(/^(\w+)/) || [])[1]; if (n) ints.add(n); } }
@@ -282,7 +294,9 @@ function runTrial(profile, MatchClass, opts = {}) {
       let dist = 0; for (let i = 1; i < path.length; i++) dist += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
       const turn = Math.abs(rb.state.th - s0.th) * 180 / Math.PI;
       for (const rt of rb.rts) if (rt.error) add('Kod', 'err', `[${rt.board.id}] Çalışırken hata: ${trError(rt.error.message)}`);
-      if (dist < 0.05) add('Hareket', 'err', `${T} saniyede robot neredeyse hiç hareket etmedi (${(dist * 100).toFixed(1)} cm). Motor pinleri, sürücü tipi veya kodun loop() içeriğini kontrol et.`);
+      if (dist < 0.05) { const surus = rb.stats.driveT || 0; const setupBitmedi = rb.rts.filter(r2 => !r2.compileError && !r2.error && !r2.setupDone);
+        const neden = setupBitmedi.length ? ` Sebep: [${setupBitmedi.map(r2 => r2.board.id).join(', ')}] setup() ${T} sn boyunca bitmedi — başlangıç beklemesinde (örn. while(digitalRead(...)...)) takılı kaldı.` : surus < 0.05 ? ' Sebep: kod motorlara hiç güç vermedi (analogWrite/digitalWrite sürücü pinlerine gitmedi). loop() sadece ölçüm/test yapıyor olabilir.' : ' Motorlara güç gitti ama robot ilerleyemedi: güç yetmiyor, yön pinleri ters ya da robot sıkışmış olabilir.';
+        add('Hareket', 'err', `${T} saniyede robot neredeyse hiç hareket etmedi (${(dist * 100).toFixed(1)} cm).` + neden); }
       else {
         add('Hareket', 'info', `${T} sn'de ${(dist * 100).toFixed(0)} cm yol aldı, toplam ${turn.toFixed(0)}° döndü; ortalama hız ${(dist / T * 100).toFixed(0)} cm/s.`);
         if (firstMove) { const dir = Math.abs(firstMove.fwd) > Math.abs(firstMove.side) ? (firstMove.fwd > 0 ? 'İLERİ' : 'GERİ') : (firstMove.side > 0 ? 'SOLA kayarak' : 'SAĞA kayarak');
@@ -450,6 +464,6 @@ function gerceklikKontrolu(profile) {
   }
   return { maddeler, eksik: maddeler.filter(x => !x.varMi).length, toplam: maddeler.length };
 }
-return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
+return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, tekYonIceride, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;

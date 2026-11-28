@@ -43,10 +43,12 @@ class Runtime {
   runUntil(simTime) {
     if (!this.prog || this.error) return; let guard = 0;
     try {
+      if (this.isr && this.isr.length && this.t <= simTime + 0.002) for (const q of this.isr) { const v = this.robot.readDigital(q.k, this); const edge = v !== q.last; const fire = q.mode === 1 ? edge : q.mode === 3 ? (edge && v) : q.mode === 2 ? (edge && !v) : (q.mode === 0 && !v); q.last = v;
+        if (fire) { const g = q.fn(); if (g && typeof g.next === 'function') { let n = 0, r; while (!(r = g.next()).done && n++ < 10000) if (typeof r.value === 'number' && r.value > 0.0005) this.warnOnce('isr_delay', 'Kesme fonksiyonunda delay() var: gerçek Arduino\'da kesme içinde delay() çalışmaz, kodu kilitler.'); } this.isrN = (this.isrN || 0) + 1; } }
       while (this.t <= simTime && guard++ < 200000) {
         if (!this.gen) { this.inSetup = this.phase === 'setup'; this.gen = this.inSetup ? this.prog.setup() : this.prog.loop(); this.phase = 'loop'; this.loopStart = this.t; this.t += 3e-6; }
         const r = this.gen.next();
-        if (r.done) { this.gen = null; const dur = this.t - this.loopStart; const L = this.loopStats; if (this.inSetup) L.setup = dur; else { L.n++; L.sum += dur; L.max = Math.max(L.max, dur); L.last = dur; } continue; }
+        if (r.done) { this.gen = null; const dur = this.t - this.loopStart; const L = this.loopStats; if (this.inSetup) { L.setup = dur; this.setupDone = true; } else { L.n++; L.sum += dur; L.max = Math.max(L.max, dur); L.last = dur; } continue; }
         if (typeof r.value === 'number' && r.value > 0) this.t += r.value;
       }
     } catch (e) { this.error = e; const ln = errLine(e); this.out(`✖ Çalışma hatası${ln ? ' (satır ~' + ln + ')' : ''}: ${trError(e.message)}`); }
@@ -68,8 +70,19 @@ class Runtime {
     const fmt = (v, a) => {
       if (typeof v === 'boolean') return v ? '1' : '0';
       if (typeof v === 'number') { if (a === undefined) return Number.isInteger(v) ? String(v) : v.toFixed(2); if (Number.isInteger(v) && [2, 8, 10, 16].includes(a)) return (v >>> 0).toString(a).toUpperCase(); return v.toFixed(a); }
+      if (Array.isArray(v)) return cstr(v);
       return String(v);
     };
+    /* char dizisi (char buf[20]) JS'de sayı dizisi: 0'a kadar olan karakterler metindir */
+    const cstr = (v) => { if (!Array.isArray(v)) return String(v ?? ''); let o = ''; for (const c of v) { if (!c) break; o += typeof c === 'number' ? String.fromCharCode(c) : String(c); } return o; };
+    const cput = (buf, str, n) => { if (!Array.isArray(buf)) return str; const L = Math.min(str.length, (n ?? buf.length) - 1); if (str.length >= buf.length && n == null) rt.warnOnce('tasma_buf', `sprintf/strcpy: ${str.length + 1} karakterlik metin ${buf.length} karakterlik diziye sığmıyor. Gerçek Arduino'da bu bellek taşması (rastgele çökme) yapar.`); for (let i = 0; i < L; i++) buf[i] = str.charCodeAt(i); if (L >= 0 && L < buf.length) buf[L] = 0; return L; };
+    const cformat = (f, args) => { let i = 0; return cstr(f).replace(/%([-0 +#]*)(\d*)(?:\.(\d+))?(l{0,2}|h)?([diuxXcsfp%])/g, (all, fl, w, pr, len, ty) => {
+      if (ty === '%') return '%'; let v = args[i++], o;
+      if (ty === 'f') { rt.warnOnce('sprintf_f', "Arduino'da sprintf %f desteklemez, yerine '?' yazar. Ondalıklı sayı için dtostrf() kullan."); o = '?'; }
+      else if (ty === 's') o = cstr(v); else if (ty === 'c') o = String.fromCharCode(+v || 0);
+      else if (ty === 'x' || ty === 'X') { o = ((+v | 0) >>> 0).toString(16); if (ty === 'X') o = o.toUpperCase(); }
+      else if (ty === 'u') o = String((+v | 0) >>> 0); else { const n = Math.trunc(+v || 0); o = String(len === 'l' || len === 'll' ? n : ((n << 16) >> 16)); }
+      const W = +w || 0; if (o.length < W) o = fl.includes('-') ? o.padEnd(W) : (fl.includes('0') && ty !== 's' ? (o[0] === '-' ? '-' + o.slice(1).padStart(W - 1, '0') : o.padStart(W, '0')) : o.padStart(W)); return o; }); };
     class Servo {
       constructor() { this.key = null; this.a = 90; }
       attach(p) { this.key = P(p); rt.servoAttached = true; rt.track(this.key, 'servo'); if (!rb.servos.some(s => s.pin === this.key)) rt.warnOnce('srv' + this.key, `Servo ${keyLabel(this.key, rb.boards)} pinine bağlandı ama devrede bu pinde servo yok.`); }
@@ -109,8 +122,11 @@ class Runtime {
       __wul(v) { if (typeof v !== 'number' || !isFinite(v)) return v; const x = Math.trunc(v); return x >= 0 && x <= 4294967295 ? x : (x >>> 0); },
       __wb(v) { if (typeof v !== 'number' || !isFinite(v)) return v; const x = Math.trunc(v); if (x >= 0 && x <= 255) return x; const w = ((x % 256) + 256) % 256; rt.warnOnce('ovf_byte', `byte taşması: ${x} → Arduino'da ${w} olur (0…255).`); return w; },
       __arr(...d) { const mk = (k) => k >= d.length - 1 ? new Array(+d[k]).fill(0) : Array.from({ length: +d[k] }, () => mk(k + 1)); return mk(0); },
-      strlen: (s) => String(s ?? '').length, strcmp: (a, b) => { a = String(a); b = String(b); return a < b ? -1 : a > b ? 1 : 0; }, strncmp: (a, b, n) => { a = String(a).slice(0, n); b = String(b).slice(0, n); return a < b ? -1 : a > b ? 1 : 0; },
-      atoi: (s) => parseInt(s, 10) || 0, atol: (s) => parseInt(s, 10) || 0, atof: (s) => parseFloat(s) || 0,
+      sprintf: (buf, f, ...a) => cput(buf, cformat(f, a)), snprintf: (buf, n, f, ...a) => { const o = cformat(f, a); cput(buf, o, n); return o.length; },
+      dtostrf: (v, w, p, buf) => { let o = (+v).toFixed(p); if (o.length < Math.abs(w)) o = w < 0 ? o.padEnd(-w) : o.padStart(w); cput(buf, o); return buf; },
+      strcpy: (d, s2) => { cput(d, cstr(s2)); return d; }, strcat: (d, s2) => { cput(d, cstr(d) + cstr(s2)); return d; },
+      strlen: (s) => cstr(s).length, strcmp: (a, b) => { a = cstr(a); b = cstr(b); return a < b ? -1 : a > b ? 1 : 0; }, strncmp: (a, b, n) => { a = cstr(a).slice(0, n); b = cstr(b).slice(0, n); return a < b ? -1 : a > b ? 1 : 0; },
+      atoi: (s) => parseInt(cstr(s), 10) || 0, atol: (s) => parseInt(cstr(s), 10) || 0, atof: (s) => parseFloat(cstr(s)) || 0,
       isDigit: (c) => /^[0-9]$/.test(String.fromCharCode(typeof c === 'number' ? c : 0) || '') || /^[0-9]$/.test(c), isAlpha: (c) => /^[A-Za-z]$/.test(typeof c === 'number' ? String.fromCharCode(c) : c), isSpace: (c) => /^\s$/.test(typeof c === 'number' ? String.fromCharCode(c) : c),
       toupper: (c) => typeof c === 'number' ? String.fromCharCode(c).toUpperCase().charCodeAt(0) : String(c).toUpperCase(), tolower: (c) => typeof c === 'number' ? String.fromCharCode(c).toLowerCase().charCodeAt(0) : String(c).toLowerCase(),
       radians: (d) => d * Math.PI / 180, degrees: (r) => r * 180 / Math.PI, analogReference() { }, DEFAULT: 1, INTERNAL: 3, EXTERNAL: 0,
@@ -151,20 +167,50 @@ class Runtime {
       bitRead: (v, b) => (v >> b) & 1, bitWrite: (v, b, x) => x ? v | (1 << b) : v & ~(1 << b), bit: b => 1 << b,
       lowByte: v => v & 0xff, highByte: v => (v >> 8) & 0xff,
       tone() { }, noTone() { }, interrupts() { }, noInterrupts() { },
-      attachInterrupt() { rt.warnOnce('intr', 'attachInterrupt simülatörde desteklenmiyor (yok sayıldı).'); }, detachInterrupt() { }, digitalPinToInterrupt: p => p,
+      /* Kesmeler: her fizik adımında (1 ms) pin okunur, kenar yakalanınca kesme fonksiyonu araya girer.
+         Kesme numarası ↔ pin: Uno/Nano 0→D2 1→D3; Mega 0→2 1→3 2→21 3→20 4→19 5→18 */
+      digitalPinToInterrupt(p) { const n = typeof p === 'number' ? p : boardPinNum(p, board.tip); const L = board.tip === 'Mega' ? [2, 3, 21, 20, 19, 18] : [2, 3]; const i = L.indexOf(n); if (i < 0) rt.warnOnce('nointr' + n, `${B.ad} kartında D${n} pini kesme (interrupt) desteklemez. Kesme pinleri: ${L.map(x => 'D' + x).join(', ')}.`); return i; },
+      attachInterrupt(no, fn, mode) { const L = board.tip === 'Mega' ? [2, 3, 21, 20, 19, 18] : [2, 3]; const pin = L[no]; if (pin == null) { rt.warnOnce('intno' + no, `attachInterrupt: ${no} numaralı kesme bu kartta yok.`); return; }
+        const k = P(pin); rt.track(k, 'digitalRead'); rt.isr = (rt.isr || []).filter(x => x.no !== no); rt.isr.push({ no, k, fn, mode: mode ?? 1, last: rb.readDigital(k, rt) }); },
+      detachInterrupt(no) { rt.isr = (rt.isr || []).filter(x => x.no !== no); },
+
     };
     for (let i = 0; i < B.nA; i++) api['A' + i] = B.A0 + i;
-    const mkSerial = (name) => ({
-      begin(baud) { if (name === 'Serial') { rt.serialOn = true; rt.baud = +baud || 9600; } }, end() { }, available() { return 0; }, read() { return -1; }, peek() { return -1; }, setTimeout() { },
+    /* UART: TX pininden çıkan bayt, kart_baglantilari ile bağlı öbür kartın aynı tele bağlı RX pinindeki porta baud hızında ulaşır.
+       Alıcı tamponu 64 bayt (taşarsa kaybolur), baud uyuşmazsa bozuk gelir. */
+    rt.ports = rt.ports || [];
+    const UART_PINS = board.tip === 'Mega' ? { Serial: [0, 1], Serial1: [19, 18], Serial2: [17, 16], Serial3: [15, 14] } : { Serial: [0, 1] };
+    const mkSerial = (name, rxPin, txPin) => { const pp = UART_PINS[name] || [rxPin, txPin]; const port = {
+      _rx: P(pp[0]), _txk: P(pp[1]), _q: [], _on: false, _baud: 9600, _to: 1000, _name: name,
+      _deliver(str) { if (!this._on) return; const g = rb.links && rb.links.get(this._txk); if (!g) { if (name !== 'Serial' && rb.boards.length > 1) rt.warnOnce('uart_tel' + this._txk, `${name} ile veri gönderiliyor ama TX pini (${keyLabel(this._txk, rb.boards)}) başka karta bağlı değil. Devre → kartlar arası tellere ekle.`); return; } let t0 = Math.max(rt.t, this._txFree || 0); const per = 10 / this._baud;
+        for (const o of g) { if (o === this._txk) continue; const ort = rb.rtOf(o); const dst = ort && (ort.ports || []).find(q => q._rx === o); if (!dst) continue;
+          if (!dst._on) { rt.warnOnce('uart_kapali' + o, `${name} ile gönderilen veri ${keyLabel(o, rb.boards)} pinine ulaşıyor ama o kartta ${dst._name}.begin() çağrılmamış: veri kayboluyor.`); continue; }
+          const bozuk = dst._baud !== this._baud; if (bozuk) rt.warnOnce('uart_baud' + o, `Baud uyuşmuyor: ${name} ${this._baud}, karşı kartın ${dst._name} portu ${dst._baud}. Gelen veri bozuk olur.`);
+          let t = t0; for (let i = 0; i < str.length; i++) { t += per; let c = str.charCodeAt(i) & 255; if (bozuk) c = (c * 7 + 0x55) & 255;
+            const bekleyen = dst._q.filter(x => x.t > (dst._readT || 0)).length; if (bekleyen >= 64) { ort.warnOnce('uart_tasma' + o, `${dst._name} alıcı tamponu (64 bayt) taştı: okunmayan veri kayboldu. Karşı kart daha sık okumalı ya da daha az göndermeli.`); continue; }
+            dst._q.push({ t, c }); } }
+        this._txFree = t0 + str.length * per; },
+      _ready() { this._readT = rt.t; let n = 0; for (const x of this._q) if (x.t <= rt.t) n++; return n; },
+      begin(baud) { this._on = true; this._baud = +baud || 9600; if (name === 'Serial') { rt.serialOn = true; rt.baud = this._baud; } }, end() { this._on = false; },
+      available() { return this._ready(); }, read() { if (!this._ready()) return -1; return this._q.shift().c; }, peek() { return this._ready() ? this._q[0].c : -1; }, setTimeout(ms) { this._to = +ms || 0; },
+      listen() { return true; }, isListening() { return true; }, overflow() { return false; },
+      *readStringUntil(term) { const tc = typeof term === 'number' ? term : String(term).charCodeAt(0); let out = '', bas = rt.t; while (rt.t - bas < this._to / 1000) { if (this._ready()) { const c = this._q.shift().c; if (c === tc) return out; out += String.fromCharCode(c); bas = rt.t; } else yield 0.0005; } return out; },
+      *readString() { let out = '', bas = rt.t; while (rt.t - bas < this._to / 1000) { if (this._ready()) { out += String.fromCharCode(this._q.shift().c); bas = rt.t; } else yield 0.0005; } return out; },
+      *parseInt() { let out = '', bas = rt.t, basla = false; while (rt.t - bas < this._to / 1000) { if (this._ready()) { const ch = String.fromCharCode(this._q[0].c); if (/[0-9]/.test(ch) || (!basla && ch === '-')) { out += ch; basla = true; this._q.shift(); bas = rt.t; } else if (basla) break; else this._q.shift(); } else yield 0.0005; } return parseInt(out) || 0; },
+      *parseFloat() { let out = '', bas = rt.t, basla = false; while (rt.t - bas < this._to / 1000) { if (this._ready()) { const ch = String.fromCharCode(this._q[0].c); if (/[0-9.]/.test(ch) || (!basla && ch === '-')) { out += ch; basla = true; this._q.shift(); bas = rt.t; } else if (basla) break; else this._q.shift(); } else yield 0.0005; } return parseFloat(out) || 0; },
       // Gerçek Arduino: 64 baytlık gönderme tamponu dolunca print() bekler (9600 baud ≈ 1 ms/karakter)
       flush() { const rate = (rt.baud || 9600) / 10; const q = Math.max(0, (rt.txQ || 0) - (rt.t - (rt.txT ?? rt.t)) * rate); if (q > 0) { cost(q / rate); rt.txBlock = (rt.txBlock || 0) + q / rate; } rt.txQ = 0; rt.txT = rt.t; },
       _tx(str) { if (name !== 'Serial' || !rt.serialOn) return; const n = unescape(encodeURIComponent(str)).length; const rate = (rt.baud || 9600) / 10;
         let q = Math.max(0, (rt.txQ || 0) - (rt.t - (rt.txT ?? rt.t)) * rate) + n; if (q > 64) { const w = (q - 64) / rate; cost(w); rt.txBlock = (rt.txBlock || 0) + w; q = 64; } rt.txQ = q; rt.txT = rt.t;
         if ((rt.txBlock || 0) > 0.05 && rt.t > 2 && rt.txBlock / rt.t > 0.08) rt.warnOnce('serial_yavas', `Serial.print kodunu yavaşlatıyor: ${rt.baud || 9600} baud'da yazdırmak zamanın %${Math.round(rt.txBlock / rt.t * 100)}'ini alıyor (robot bu sürede sensörlere bakamaz). Yarışmada Serial yazdırmalarını kaldır` + ((rt.baud || 9600) < 115200 ? ' ya da Serial.begin(115200) kullan.' : ' ya da azalt.')); },
-      print(v, a) { const s = fmt(v, a); rt.print(s); cost(5e-6); this._tx(s); }, println(v, a) { const s = (v === undefined ? '' : fmt(v, a)) + '\r\n'; rt.print(s.slice(0, -2) + '\n'); cost(5e-6); this._tx(s); },
-      write(v) { const s = typeof v === 'number' ? String.fromCharCode(v) : String(v); rt.print(s); this._tx(s); }, [Symbol.toPrimitive]: () => 1,
-    });
+      print(v, a) { const s = fmt(v, a); rt.print(s); cost(5e-6); this._tx(s); this._deliver(s); }, println(v, a) { const s = (v === undefined ? '' : fmt(v, a)) + '\r\n'; rt.print(s.slice(0, -2) + '\n'); cost(5e-6); this._tx(s); this._deliver(s); },
+      write(v) { const s = typeof v === 'number' ? String.fromCharCode(v & 255) : String(v); if (name === 'Serial') rt.print(s); this._tx(s); this._deliver(s); return s.length; }, [Symbol.toPrimitive]: () => 1,
+    }; rt.ports.push(port); return port; };
     api.Serial = mkSerial('Serial'); if (board.tip === 'Mega') { api.Serial1 = mkSerial('Serial1'); api.Serial2 = mkSerial('Serial2'); api.Serial3 = mkSerial('Serial3'); }
+    api.__CLS_SoftwareSerial = function (rx, tx) { return mkSerial('SoftwareSerial', rx, tx); };
+    /* I2C: henüz sensör modeli yok; bağlı cihaz yokmuş gibi davranır (endTransmission 2 = adres yanıt vermedi) */
+    const i2cUyar = () => rt.warnOnce('i2c', 'I2C (Wire) sensörleri henüz simüle edilmiyor: kod çalışır ama cihaz yanıt vermez (endTransmission() 2 döner, requestFrom() 0 bayt).');
+    api.Wire = { begin() { i2cUyar(); }, setClock() { }, beginTransmission() { i2cUyar(); }, write() { return 1; }, endTransmission() { return 2; }, requestFrom() { i2cUyar(); return 0; }, available() { return 0; }, read() { return -1; }, onReceive() { }, onRequest() { } };
     return api;
   }
 }
@@ -218,7 +264,9 @@ class Robot {
       z0: cm(p.z0 ?? 0), z1: cm(p.z1 ?? 5), ang: (p.aci || 0) * Math.PI / 180, color: p.renk || '#6b7280', shape: p.sekil || 'kutu',
       servoPin: pin(p.servo_pin), pivot: p.pivot ? [cm(p.pivot[0]), cm(p.pivot[1])] : null, angOff: p.aci_ofset || 0, dir: p.yon ?? 1, len: cm(p.uzunluk), solid: p.kati ?? true,
       /* görsel ayrıntı: fiziğe/çarpışmaya girmez, 3B'de tam opak çizilir; eksen: silindirin yönü (x/y/z); malzeme: metal, plastik, kaucuk, led, pcb */
-      gorsel: !!p.gorsel, axis: p.eksen || 'z', mat: p.malzeme || null, ...(p.gorsel ? { solid: false } : {}),
+      gorsel: !!p.gorsel, axis: p.eksen || 'z', mat: p.malzeme || null,
+      /* tek_yon: [x, y] robot ekseninde 'dışarı' yönü. Yumurta dışarıdan gelirken parçadan geçer, içeri girdikten sonra dışarı çıkamaz (tek yönlü kapakçık) */
+      tekYon: Array.isArray(p.tek_yon) ? (() => { const L = Math.hypot(+p.tek_yon[0] || 0, +p.tek_yon[1] || 0) || 1; return [(+p.tek_yon[0] || 0) / L, (+p.tek_yon[1] || 0) / L]; })() : null, ...(p.gorsel ? { solid: false } : {}),
     }));
     const auto = [];
     for (const ax of this.axles) for (const sy of [1, -1]) auto.push({ name: (sy > 0 ? 'Sol' : 'Sağ') + (this.axles.length > 1 ? (ax > this.wheelX ? ' ön' : ' arka') : '') + ' teker', x: ax, y: sy * this.track / 2, hx: this.wheelR, hy: this.wheelW / 2, z0: 0, z1: this.wheelR * 2, ang: 0, color: '#1f2937', auto: 'wheel', solid: true });
