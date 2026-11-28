@@ -3,6 +3,8 @@
 Bu dosya, projeyi devralan bir yazılımcının ya da yapay zekâ ajanının (Codex vb.) işe hemen başlayabilmesi içindir.
 Proje sahibi: Eyüp Ensar. Arayüz, yorumlar ve commit mesajları **Türkçe**.
 
+> **Ortak plan: [`YOL_HARITASI.md`](YOL_HARITASI.md).** İşe başlamadan oraya bak. Bir maddeyi alırken Kim sütununa adını yaz, bitince ✅ yap. Claude ile aynı maddeye girmeyin.
+
 ## 1. Proje ne?
 
 MEB Robot Yarışması **Yumurta Toplama (Caretta Caretta)** kategorisi için, Arduino kodunu gerçek robota yüklemeden önce
@@ -14,7 +16,7 @@ kod ↔ mekanik uyumsuzluklarını önceden yakalamak. Simülasyonun **olabildi�
 iki köşeye de takımın kendi robot sürümleri konup karşılaştırılıyor.
 
 Takımın robotu (2026, Antalya): sarı gövdeli, **4 tekerli (hepsi motorlu)**, **Arduino Mega + Nano**,
-BTS7960 sürücü, 2×18650 pil (7,4 V), 4 adet MZ80 göz (kodda 2'si kullanılıyor), TCS3200 renk sensörü,
+BTS7960 sürücü, 8×18650 pil (fotoğraflardan; 4S2P 14,8 V varsayıldı, doğrulanmadı), 4 adet MZ80 göz (kodda 2'si kullanılıyor), TCS3200 renk sensörü,
 NeoPixel LED, önde içeri giren yumurtayı tutan kelepçeler, iç hazne (tokat servosu yumurtayı bizim/yeşil bölmeye ayırır).
 Kodu: `kaynak/ornek_kodlar/antalya_mega.ino` ve `antalya_nano.ino`. Mega kodunda bilinen bir derleme hatası var
 (`Servo yesil` ile `float yesil` aynı ad); düzeltilmiş hâli `antalya_mega_duzeltilmis.ino`.
