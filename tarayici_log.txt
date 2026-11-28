@@ -1,0 +1,8 @@
+[mobil] motor=3d ovl=3B · durdu · 0 cm/s
+[mobil] ovl=3B · ● 1.0× · 23 cm/s sure=1:57.1 K=K 0 M=M 0
+[mobil] dusuk grafik ovl=3B · ● 1.0× · 23 cm/s
+[mobil] kalibrasyon: Eşleştirildi. | 2B: düz 38.0 cm (gerçeğin %100'i), dönüş 100° (gerçeğin %55'i) | 3B: düz 38.0 cm (gerçeğin %100'i), dönüş 144° (gerçeğin %80'i) | Gerçek robot, tekerleklerin hızının izin verdiğinden bile hızlı dönüyor (en fazla 100°, ölçülen 180°). İz genişliğini (iki teker arası), teker çapını ve motor devrini kontrol et. | Gerçek robot, tekerleklerin hızının izin verdiğinden bile hızlı dönüyor (en fazla 144°, ölçülen 180°). İz genişliğini (iki teker arası), teker çapını ve motor devrini kontrol et. || Şu anki ayar — 2B: hız ×0.74, dönüş direnci -4.00 · 3B: hız ×0.76, dönüş direnci -4.00
+[masaustu] motor=3d ovl=3B · durdu · 0 cm/s
+[masaustu] ovl=3B · ● 1.0× · 23 cm/s sure=1:56.8 K=K 0 M=M 0
+[masaustu] dusuk grafik ovl=3B · ● 1.0× · 23 cm/s
+[masaustu] kalibrasyon: Eşleştirildi. | 2B: düz 38.0 cm (gerçeğin %100'i), dönüş 100° (gerçeğin %55'i) | 3B: düz 38.0 cm (gerçeğin %100'i), dönüş 144° (gerçeğin %80'i) | Gerçek robot, tekerleklerin hızının izin verdiğinden bile hızlı dönüyor (en fazla 100°, ölçülen 180°). İz genişliğini (iki teker arası), teker çapını ve motor devrini kontrol et. | Gerçek robot, tekerleklerin hızının izin verdiğinden bile hızlı dönüyor (en fazla 144°, ölçülen 180°). İz genişliğini (iki teker arası), teker çapını ve motor devrini kontrol et. || Şu anki ayar — 2B: hız ×0.74, dönüş direnci -4.00 · 3B: hız ×0.76, dönüş direnci -4.00
