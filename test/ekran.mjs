@@ -21,6 +21,7 @@ for (const [name, vp] of [['mobil', { width: 390, height: 844, deviceScaleFactor
   // Kalibrasyon (2B + 3B)
   await pg.click('#tabs button[data-t="robotlar"]'); await pg.click('#seg button[data-s="mekanik"]'); await pg.waitForTimeout(300);
   const c = pg.locator('.card', { hasText: 'Gerçek robotla eşleştir' });
+  { const b2 = c.locator('h2.katla'); if (await b2.count() && (await b2.getAttribute('aria-expanded')) === 'false') { await b2.click(); await pg.waitForTimeout(200); } } /* V4.10: telefonda bölümler kapalı açılır */
   for (const [lab, val] of [['Gerçekte gittiği', '38'], ['Gerçekte döndüğü', '180']]) { const i = c.locator('label', { hasText: lab }).locator('input'); await i.fill(val); await i.dispatchEvent('change'); }
   await c.getByRole('button', { name: 'Otomatik eşleştir' }).click(); await pg.waitForTimeout(45000);
   logs.push(`[${name}] kalibrasyon: ` + (await c.locator('.msg').innerText()).replace(/\n/g, ' | ') + ' || ' + await c.locator('p.hint').last().innerText());
