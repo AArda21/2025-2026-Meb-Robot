@@ -4,6 +4,7 @@ for k,f in [('/*CORE*/','core3.js'),('/*PROFILES*/','profiles.js'),('/*P3D*/','p
     s=open(f).read()
     if k == '/*UI*/':
         s=s.replace('/*ROBOT_TANIT*/', open('robot_tanit_ui.js').read())
+        s=s.replace('/*VIDEO_OLCUM*/', open('video_olcum_ui.js').read())
     t=t.replace(k, strip(s).replace('</script>','<\\/script>'))
 open('index.html','w').write(t)
 print(len(t))

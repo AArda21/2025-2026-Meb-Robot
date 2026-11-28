@@ -27,7 +27,7 @@ Kodu: `kaynak/ornek_kodlar/antalya_mega.ino` ve `antalya_nano.ino`. Mega kodunda
 - Depo: `AArda21/2025-2026-Meb-Robot`
 - **`main` dalına DOKUNMA** (takımın robot kodları orada).
 - Simülatör: **`simulator`** dalı. Derlenmiş APK/EXE: `apk-dosyalari` dalı (GitHub Actions yazar). Test çıktıları: `test-sonuclari` dalı.
-- Sürüm adı: **"MEB Robot V4.x"** (şu an V4.10.0). Sürüm numarası `package.json`, `capacitor.config.json` (appName) ve `kaynak/template3.html` içindeki başlıkta.
+- Sürüm adı: **"MEB Robot V4.x"** (şu an V4.11.0). Sürüm numarası `package.json`, `capacitor.config.json` (appName) ve `kaynak/template3.html` içindeki başlıkta.
 
 ```
 www/index.html          ← UYGULAMANIN KENDİSİ (üretilen dosya, elle düzenleme; kaynak/'tan üretilir)
@@ -170,3 +170,11 @@ Yeni profil alanları (genel, her robot kullanabilir):
 - **Kod sağlığı** (`core_check.js`): yorum satırına alınmış oyun kodu, hiç çağrılmayan fonksiyon, `setup()` bitmedi (`rt.setupDone`) ve motorlara hiç güç gitmedi teşhisleri.
 - **Tek yönlü parça**: `parcalar[].tek_yon: [x, y]` (robot ekseninde dışarı yönü). 2B'de `tekYonIceride()` (core_sim.js), 3B'de Rapier `filterContactPair` kancası (`world.step(evq, hooks)`). Yumurta tamamen içeri geçince işaretlenir ve dışarı çıkamaz (histerezis). **Kanca içinde Rapier gövdelerine (`translation()`) erişme**: adım sırasında "recursive use" hatası verip sessizce temassız kalıyordu; JS tarafındaki `rb.state` ve `e.x` kullanılır.
 - **Arayüz**: robot işlemleri "Diğer ▾" menüsünde; Mekanik ve Devre bölümleri katlanabilir, üstte bölüme atlama düğmeleri (`bolumle()`); görsel parçalar parça tablosunda gizli; 3B'de K/M takım rozeti; maç başlamadan Duraklat pasif; sekme simgesi.
+
+## V4.11.0 Videodan otomatik ölçüm (yol haritası 1.1)
+
+- Hesap: `kaynak/video_olcum.js` (core3.js'e girer, node'da test edilir): `rgb2hsv`, `renkLekesi(data,w,h,hsv,tol,kutu)` (renk eşleme, leke merkezi, ana eksen açısı, uzunluk/en oranı, ortalama ton `hOrt`), `homografi`/`olcekKur` (2 nokta + cm ya da 4 köşe + en/boy, y yukarı = sola dönüş +), `iziAnalizEt(ham)` (≤ 6 karelik boşlukları zamana göre doldurur, hareket başlangıcını bulur, 180° belirsiz açıyı süreklileştirir, 5 kare yumuşatma; düz mesafe başlangıçtan sona doğrultu üzerinde), `izMetni(analiz, tip)` → `hareketIziniOku` biçimi.
+- Arayüz: `kaynak/video_olcum_ui.js` (`/*VIDEO_OLCUM*/` yer tutucusu, build3.py ekler) → `videoOlcumAc(p, kartaAktar)`. 5 adım: video → başlangıç/bitiş → ölçek → etikete dokun (en yakın, çevresi tek renk ve bölgede az bulunan tondaki piksele oturur; sonra lekenin ortalama tonuyla iyileştirir) → sonuç (özet, SVG grafik, simülasyonla karşılaştır, "Ayarları buna göre oturt" → `M.kalibrasyon['2B'/'3B']` + `K.olcum`, karşılaştırma kartına aktar, CSV).
+- Tuzaklar: `video.currentTime` ile atlamada eski isteğin geç gelen `seeked` olayı yeni isteği erken bitiriyordu → her istek numaralı. Tarayıcı bazen kareyi boş (saydam) veriyor → `kareAl` boşsa yeniden dener, olmazsa kare atlanır. Kareye tam sınırdan değil ortasından gidilir. Grafik tuval değil SVG (başsız Chrome'da tuval sonradan siliniyordu). `dialog.append(null)` ekrana "null" yazar; `h()` null'ı atlar ama yerleşik `append` atlamaz.
+- `autoCalibrate` artık `real.hiz_carpani` alır (sadece dönüş videosu oturtulurken önceki hız çarpanı korunur).
+- Test: `hizli_test.js` 13. bölüm (yapay karelerde 80 cm / 40 cm/s / 90°, boşluk, perspektif). Tarayıcıda uçtan uca deneme yapay MP4 ile yapıldı (düz 89,8/90 cm, 40,1/40 cm/s; dönüş 90/90°).

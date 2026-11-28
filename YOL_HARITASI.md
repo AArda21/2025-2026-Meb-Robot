@@ -77,7 +77,7 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 
 | # | İş | Kim | Durum |
 |---|---|---|---|
-| 1.1 | **Videodan otomatik ölçüm aracı**: video yükle → robottaki renkli etiketi kare kare izle → konum, hız, dönüş grafiği → simülasyonla aynı grafikte karşılaştır → "Ayarları buna göre oturt" | Claude | ⬜ |
+| 1.1 | **Videodan otomatik ölçüm aracı**: video yükle → robottaki renkli etiketi kare kare izle → konum, hız, dönüş grafiği → simülasyonla aynı grafikte karşılaştır → "Ayarları buna göre oturt" (Robotlar → Mekanik → Video ile hareket karşılaştırması → "Videodan otomatik ölç") | Claude | ✅ V4.11 |
 | 1.2 | Antalya robotu: düz gidiş (PWM 100/200), yerinde dönüş, duruş mesafesi → motor modeli ve gerilim | Takım + Claude | ⏸ video |
 | 1.3 | Pil bağlantısı (8 × 18650: 2S mi 4S2P mi?) ve motor etiketi | Takım | ⏸ |
 | 1.4 | Lastik yanal sürtünmesi (yerinde dönüş videosundan) | Claude | ⏸ video |
@@ -86,9 +86,10 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 | 1.7 | Yumurta toplama videosu: kapakçıklar, huni ve ayıklayıcı gerçekte nasıl davranıyor (0.4.1 ve 0.4.2 doğrulaması) | Takım + Claude | ⏸ video |
 
 **Video çekim rehberi:**
-- Telefon sahanın tam üstünde ve sabit dursun; tepeden çekim olmazsa en azından yüksekten çekin.
-- Zemine 50 cm aralıklı bant yapıştırın.
-- Robotun üstüne parlak bir renk etiketi koyun (pembe veya turuncu); sahada başka yerde olmayan bir renk olsun.
+- Telefon deneme alanının tam üstünde ve sabit dursun (sehpa, merdiven ya da sopaya bantlanmış). Sadece deneme alanını (1–1,5 m) görsün: tüm sahayı çekerseniz şerit birkaç piksel kalır.
+- Tepeden çekemiyorsanız açılı çekin ama zemine **50 × 50 cm bir kare** bantlayın: araç dört köşeden perspektifi düzeltir. Tepeden çekimde **50 cm arayla iki bant** yeter.
+- Robotun üstüne **en az 4 × 15 cm**, parlak ve robotta/sahada başka yerde olmayan renkte **uzun bir şerit** yapıştırın (pembe ya da açık mavi bant; robotumuz sarı olduğu için sarı/turuncu kullanmayın). Uzun şerit yönü de verir; kare etiketle dönüş ölçülemez.
+- Telefonun kamera ayarında 30 fps ve "En uyumlu" (H.264/MP4) biçimi seçili olsun; ışık bol, gölge az olsun.
 - Her deneme ayrı klip olsun ve başında robot durur halde görünsün.
 - Videoda pil voltajını (multimetre) ve kullanılan PWM değerini söyleyin ya da kâğıda yazıp kameraya gösterin.
 

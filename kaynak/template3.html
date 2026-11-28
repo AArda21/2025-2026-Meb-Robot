@@ -4,7 +4,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='9' width='24' height='15' rx='4' fill='%23f2c200'/%3E%3Ccircle cx='9' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='23' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='16' cy='5' r='3' fill='%23d81f26'/%3E%3C/svg%3E">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MEB Robot V4.10.0</title>
+<title>MEB Robot V4.11.0</title>
 <style>
 /* VOICE: atölye defteri — sade, aydınlık, işe odaklı
    IDEA: robot yarışma masası; saha ortada, robot kartları yanında
@@ -98,6 +98,7 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
 .pathsvg{width:100%;max-width:360px;aspect-ratio:1/1;border:1px solid var(--line);border-radius:8px;background:#f6f5f1}
 .progress{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:8px 0}.progress>div{height:100%;background:var(--accent);width:0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.video-olcum{max-width:720px}.video-tuval{display:block;width:100%;height:auto;background:#111;border-radius:8px;touch-action:manipulation;cursor:crosshair;margin:8px 0}.video-grafik svg{display:block}.video-grafik{overflow:hidden;display:block;width:100%;border:1px solid var(--line,#e5e7eb);border-radius:8px;margin:8px 0}.video-ozet{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}.video-ozet div{border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:8px}.video-ozet b{display:block;font-size:18px}.video-ozet span{font-size:12px;color:var(--mut,#6b7280)}.video-olcum ul{margin:4px 0 8px 18px;padding:0}.video-olcum input[type=range]{width:100%}
 .robot-sihirbaz { width:min(680px, calc(100% - 24px)); max-height:calc(100% - 24px); box-sizing:border-box; overflow:auto; color:inherit; background:var(--panel, #fff); border:1px solid #8799aa; border-radius:14px; padding:16px; }
 .robot-sihirbaz::backdrop { background:#0a1521b8; }
 .robot-cizim { display:block; width:100%; max-width:620px; height:auto; border-radius:10px; margin:8px 0; }
@@ -122,7 +123,7 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
 </head>
 <body>
 <header>
-  <h1>MEB Robot <span class="ver">V4.10.0</span></h1>
+  <h1>MEB Robot <span class="ver">V4.11.0</span></h1>
   <button class="btn sm" id="bGuide" style="margin-left:6px" title="Rehber" aria-label="Rehber">?</button>
   <div class="hud"><span class="chip" id="hTime">0:00</span><span class="chip r" id="hRed">K 0</span><span class="chip b" id="hBlue">M 0</span></div>
 </header>

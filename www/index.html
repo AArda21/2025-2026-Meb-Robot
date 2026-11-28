@@ -4,7 +4,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='9' width='24' height='15' rx='4' fill='%23f2c200'/%3E%3Ccircle cx='9' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='23' cy='25' r='4' fill='%23333'/%3E%3Ccircle cx='16' cy='5' r='3' fill='%23d81f26'/%3E%3C/svg%3E">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MEB Robot V4.10.0</title>
+<title>MEB Robot V4.11.0</title>
 <style>
 /* VOICE: atölye defteri — sade, aydınlık, işe odaklı
    IDEA: robot yarışma masası; saha ortada, robot kartları yanında
@@ -98,6 +98,7 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
 .pathsvg{width:100%;max-width:360px;aspect-ratio:1/1;border:1px solid var(--line);border-radius:8px;background:#f6f5f1}
 .progress{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:8px 0}.progress>div{height:100%;background:var(--accent);width:0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.video-olcum{max-width:720px}.video-tuval{display:block;width:100%;height:auto;background:#111;border-radius:8px;touch-action:manipulation;cursor:crosshair;margin:8px 0}.video-grafik svg{display:block}.video-grafik{overflow:hidden;display:block;width:100%;border:1px solid var(--line,#e5e7eb);border-radius:8px;margin:8px 0}.video-ozet{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}.video-ozet div{border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:8px}.video-ozet b{display:block;font-size:18px}.video-ozet span{font-size:12px;color:var(--mut,#6b7280)}.video-olcum ul{margin:4px 0 8px 18px;padding:0}.video-olcum input[type=range]{width:100%}
 .robot-sihirbaz { width:min(680px, calc(100% - 24px)); max-height:calc(100% - 24px); box-sizing:border-box; overflow:auto; color:inherit; background:var(--panel, #fff); border:1px solid #8799aa; border-radius:14px; padding:16px; }
 .robot-sihirbaz::backdrop { background:#0a1521b8; }
 .robot-cizim { display:block; width:100%; max-width:620px; height:auto; border-radius:10px; margin:8px 0; }
@@ -122,7 +123,7 @@ details summary{cursor:pointer;font-weight:650;color:var(--mute);padding:4px 0}
 </head>
 <body>
 <header>
-  <h1>MEB Robot <span class="ver">V4.10.0</span></h1>
+  <h1>MEB Robot <span class="ver">V4.11.0</span></h1>
   <button class="btn sm" id="bGuide" style="margin-left:6px" title="Rehber" aria-label="Rehber">?</button>
   <div class="hud"><span class="chip" id="hTime">0:00</span><span class="chip r" id="hRed">K 0</span><span class="chip b" id="hBlue">M 0</span></div>
 </header>
@@ -1686,6 +1687,100 @@ function sensorOlcumleriniOku(metin, plan) {
     k, plan.renk ? [0, 1, 2, 3].map(i => medyan(rows.map(r => r[i]))) : medyan(rows.map(r => r[0])),
   ]));
 }
+// =====================================================================================
+//            VİDEODAN HAREKET ÖLÇÜMÜ (yol haritası 1.1) — hesap kısmı, arayüzden bağımsız
+// =====================================================================================
+// Robotun üstündeki renkli etiket kare kare bulunur (renk eşleme + leke merkezi + ana eksen),
+// görüntü koordinatları ölçek (2 nokta) ya da perspektif düzeltmesiyle (4 köşe, homografi) cm'ye çevrilir,
+// iz düz gidiş mesafesine ve dönüş açısına dönüştürülüp simülasyonla karşılaştırılabilir metne çevrilir.
+
+function rgb2hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0; if (d) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  return [h, mx ? d / mx : 0, mx];
+}
+
+// Etiket rengine uyan piksellerin istatistiği (kutu içinde). hedef: [h, s, v], tol: renk tonu toleransı (derece)
+function renkLekesi(data, w, hgt, hedef, tol, kutu) {
+  const x0 = Math.max(0, kutu ? Math.floor(kutu.x0) : 0), y0 = Math.max(0, kutu ? Math.floor(kutu.y0) : 0);
+  const x1 = Math.min(w, kutu ? Math.ceil(kutu.x1) : w), y1 = Math.min(hgt, kutu ? Math.ceil(kutu.y1) : hgt);
+  const sMin = Math.max(0.22, hedef[1] * 0.45), vMin = Math.max(0.18, hedef[2] * 0.35);
+  let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, hc = 0, hs = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * w + x) * 4; const [hh, ss, vv] = rgb2hsv(data[i], data[i + 1], data[i + 2]);
+    if (ss < sMin || vv < vMin) continue; let dh = Math.abs(hh - hedef[0]); if (dh > 180) dh = 360 - dh; if (dh > tol) continue;
+    n++; hc += Math.cos(hh * Math.PI / 180); hs += Math.sin(hh * Math.PI / 180); sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+  }
+  if (!n) return { n: 0 };
+  const cx = sx / n, cy = sy / n, mxx = sxx / n - cx * cx, myy = syy / n - cy * cy, mxy = sxy / n - cx * cy;
+  const aci = 0.5 * Math.atan2(2 * mxy, mxx - myy);                // ana eksen (görüntüde, radyan; 180° belirsiz)
+  const iz = mxx + myy, fark = Math.sqrt(Math.max(0, (mxx - myy) ** 2 / 4 + mxy * mxy));
+  const l1 = iz / 2 + fark, l2 = Math.max(1e-9, iz / 2 - fark);
+  const hOrt = (Math.atan2(hs, hc) * 180 / Math.PI + 360) % 360; /* lekenin ortalama tonu: dokunulan kenar pikseli yerine bununla referans iyileştirilir */
+  return { n, hOrt, x: cx, y: cy, aci, uzama: Math.sqrt(l1 / l2), boy: Math.sqrt(l1) * 4 };
+}
+
+// 4 noktadan homografi (DLT): kaynak [[x,y]x4] → hedef [[X,Y]x4]
+function homografi(src, dst) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) { const [x, y] = src[i], [X, Y] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X); A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y); }
+  const n = 8; for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]]; if (Math.abs(A[c][c]) < 1e-12) throw new Error('Köşe noktaları aynı doğru üzerinde: dört köşeye ayrı ayrı dokun.');
+    for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; } }
+  const h = b.map((v, i) => v / A[i][i]); return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+}
+const homografiUygula = (H, x, y) => { const w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w]; };
+
+// Ölçek: { tip: 'iki', a:[x,y], b:[x,y], cm } ya da { tip: 'dort', noktalar:[[x,y]x4] (sol üst, sağ üst, sağ alt, sol alt), en_cm, boy_cm }
+// Dönen fonksiyon görüntü pikselini dünya cm'sine çevirir (y yukarı = görüntüde yukarı; tepeden çekimde sola dönüş pozitif açı)
+function olcekKur(o) {
+  if (o.tip === 'dort') { const W = +o.en_cm || 50, Hh = +o.boy_cm || W;
+    const H = homografi(o.noktalar, [[0, Hh], [W, Hh], [W, 0], [0, 0]]); return (x, y) => homografiUygula(H, x, y); }
+  const d = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]); if (d < 3) throw new Error('Ölçek için iki noktayı birbirinden uzağa koy.');
+  const k = (+o.cm || 50) / d; return (x, y) => [x * k, -y * k];
+}
+
+// Ham iz → ölçüm: [{t, x, y, a}] (cm, a = etiket ekseni derece; null olabilir)
+function iziAnalizEt(ham, opt = {}) {
+  /* kısa boşlukları (≤ 6 kare; etiketin bulunamadığı ya da tarayıcının kareyi veremediği anlar) zamana göre doğrusal doldur: yoksa kare sırasıyla yapılan yumuşatma hızı bozuyor */
+  const dolu = ham.map(q => q && Number.isFinite(q.x) && Number.isFinite(q.y) ? Object.assign({}, q) : null);
+  const zaman = ham.map((q, i) => q && Number.isFinite(q.t) ? q.t : null); const dtOrt = (() => { const t = zaman.filter(v => v != null); return t.length > 1 ? (t.at(-1) - t[0]) / Math.max(1, zaman.lastIndexOf(t.at(-1)) - zaman.indexOf(t[0])) : 1 / 30; })();
+  for (let i = 0; i < dolu.length; i++) if (!dolu[i]) { let a = i - 1, b = i + 1; while (b < dolu.length && !dolu[b]) b++; if (a < 0 || b >= dolu.length || b - a - 1 > 6 || !dolu[a]) { i = b; continue; }
+    for (let j = a + 1; j < b; j++) { const f = (j - a) / (b - a), A0 = dolu[a], B0 = dolu[b]; let aci = null; if (A0.a != null && B0.a != null) { let d = B0.a - A0.a; while (d > 90) d -= 180; while (d < -90) d += 180; aci = A0.a + d * f; }
+      dolu[j] = { t: A0.t + (zaman[j] != null ? zaman[j] - A0.t : (j - a) * dtOrt), x: A0.x + (B0.x - A0.x) * f, y: A0.y + (B0.y - A0.y) * f, a: aci, doldu: true }; } i = b; }
+  const S = dolu.filter(Boolean); if (S.length < 5) throw new Error('Etiket yeterince karede bulunamadı (en az 5 kare gerekir). Renk toleransını artır ya da etikete yeniden dokun.');
+  // açı sürekliliği: ana eksen 180° belirsiz → bir önceki açıya en yakın seçilir
+  let onceki = null; for (const q of S) { if (q.a == null) continue; if (onceki == null) { onceki = q.a; q.au = q.a; continue; } let a = q.a; while (a - onceki > 90) a -= 180; while (a - onceki < -90) a += 180; q.au = a; onceki = a; }
+  // yumuşatma (5 kare kayan ortalama)
+  const yum = (arr, k) => arr.map((_, i) => { const a = Math.max(0, i - 2), b = Math.min(arr.length, i + 3); let s = 0, n = 0; for (let j = a; j < b; j++) if (arr[j][k] != null) { s += arr[j][k]; n++; } return n ? s / n : null; });
+  const X = yum(S, 'x'), Y = yum(S, 'y'), A = yum(S, 'au');
+  // hareketin başladığı an: ilk 0,6 cm'lik yer değiştirme (öncesi duruş)
+  let i0 = 0; for (let i = 1; i < S.length; i++) { if (Math.hypot(S[i].x - S[0].x, S[i].y - S[0].y) > 0.6 || (S[i].au != null && S[0].au != null && Math.abs(S[i].au - S[0].au) > 2)) { i0 = Math.max(0, i - 1); break; } }
+  /* başlangıç değerleri hareket öncesi duruş karelerinin ham ortalamasından (yumuşatılmış değer hareketin ilk karelerini de içerdiği için kayıyordu) */
+  const ort = (k) => { let t = 0, n = 0; for (let i = 0; i <= i0; i++) if (S[i][k] != null) { t += S[i][k]; n++; } return n ? t / n : null; };
+  const t0 = S[i0].t, x0 = ort('x'), y0 = ort('y'), a0 = ort('au');
+  const son = S.length - 1; const yon = Math.atan2(Y[son] - y0, X[son] - x0); const ux = Math.cos(yon), uy = Math.sin(yon);
+  const nokta = []; for (let i = i0; i < S.length; i++) nokta.push({ t: S[i].t - t0, mesafe: (X[i] - x0) * ux + (Y[i] - y0) * uy, yanal: -(X[i] - x0) * uy + (Y[i] - y0) * ux, aci: A[i] != null && a0 != null ? A[i] - a0 : null, x: X[i], y: Y[i] });
+  const hiz = nokta.map((q, i) => { const a = nokta[Math.max(0, i - 2)], b = nokta[Math.min(nokta.length - 1, i + 2)]; return b.t > a.t ? (b.mesafe - a.mesafe) / (b.t - a.t) : 0; });
+  const aw = nokta.map((q, i) => { const a = nokta[Math.max(0, i - 2)], b = nokta[Math.min(nokta.length - 1, i + 2)]; return b.t > a.t && a.aci != null && b.aci != null ? (b.aci - a.aci) / (b.t - a.t) : 0; });
+  nokta.forEach((q, i) => { q.hiz = hiz[i]; q.donusHizi = aw[i]; });
+  const enHiz = Math.max(...hiz.map(Math.abs)), t90 = (nokta.find(q => Math.abs(q.hiz) >= 0.9 * enHiz) || {}).t ?? null;
+  const toplamAci = nokta.at(-1).aci, enDonus = Math.max(...aw.map(Math.abs));
+  const kayip = ham.length - dolu.filter(q => q && !q.doldu).length;
+  const tip = opt.tip || (Math.abs(nokta.at(-1).mesafe) < 4 && toplamAci != null && Math.abs(toplamAci) > 20 ? 'don' : 'duz');
+  return { nokta, tip, sure: nokta.at(-1).t, mesafe: nokta.at(-1).mesafe, yanalKayma: nokta.at(-1).yanal, toplamAci, enHiz, t90, enDonus, kayip, kareSayisi: ham.length, aciVar: a0 != null };
+}
+
+// Karşılaştırma kartının beklediği "süre;değer" metni (0;0 ile başlar, 0,1 sn aralık, en çok 15 sn, 3–300 satır)
+function izMetni(analiz, tip) {
+  const N = analiz.nokta; const deger = (q) => tip === 'don' ? q.aci : q.mesafe; if (tip === 'don' && !analiz.aciVar) throw new Error('Dönüş ölçmek için etiketin uzun (şerit) olması gerekir: kare etiketin yönü belli olmaz.');
+  const ara = (t) => { let i = N.findIndex(q => q.t >= t); if (i < 0) return deger(N.at(-1)); if (i === 0) return deger(N[0]); const a = N[i - 1], b = N[i]; const da = deger(a), db = deger(b); return da + (db - da) * (t - a.t) / (b.t - a.t); };
+  const T = Math.min(15, analiz.sure); const adim = Math.max(0.1, Math.ceil(T / 290 * 10) / 10); const satir = ['0;0'];
+  for (let t = adim; t <= T + 1e-9; t += adim) satir.push(`${t.toFixed(2).replace('.', ',')};${Math.abs(ara(t)).toFixed(1).replace('.', ',')}`);
+  if (satir.length < 3) throw new Error('Ölçülen hareket çok kısa (en az 0,2 saniye gerekir).');
+  return satir.join('\n');
+}
 
 // =====================================================================================
 //                                  KONTROL RAPORU
@@ -1899,7 +1994,7 @@ function hareketIziniKarsilastir(p, Engine, tip, pwm, iz, pil = 100) {
   return { sonuclar, rmse, ortalamaFark, enBuyukFark, sonFark, sonYuzdeFark, yari, gercekYari: gecis('gercek'), simYari: gecis('sim') };
 }
 function autoCalibrate(profile, MatchClass, real) {
-  const out = { hiz_carpani: 1, donus_direnci: 0, notlar: [] }; const bis = (lo, hi, f, target, inc) => { for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; const v = f(mid); if ((v < target) === inc) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+  const out = { hiz_carpani: real.hiz_carpani > 0 ? +real.hiz_carpani : 1, donus_direnci: 0, notlar: [] }; const bis = (lo, hi, f, target, inc) => { for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; const v = f(mid); if ((v < target) === inc) lo = mid; else hi = mid; } return (lo + hi) / 2; };
   if (real.duz && real.duz.olcum > 0) {
     const f = (h) => measureMotion(profile, MatchClass, { tip: 'duz', pwm: real.duz.pwm, sure: real.duz.sure }, { hiz_carpani: h, donus_direnci: 0 }).ileri_cm;
     const lo = f(0.2), hi = f(3); if (real.duz.olcum < lo) { out.hiz_carpani = 0.2; out.notlar.push('Gerçek robot çok yavaş: motor modelini, pil gerilimini ve tekerlek çapını kontrol et.'); }
@@ -2152,7 +2247,7 @@ function gerceklikKontrolu(profile) {
   }
   return { maddeler, eksik: maddeler.filter(x => !x.varMi).length, toplam: maddeler.length };
 }
-return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, tekYonIceride, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
+return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, tekYonIceride, rgb2hsv, renkLekesi, homografi, homografiUygula, olcekKur, iziAnalizEt, izMetni, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
 })();
 
 
@@ -12813,6 +12908,166 @@ function robotunuTanit(source, yeni = false) {
   title.nextElementSibling.focus();
 }
 
+/* =====================================================================================
+   VİDEODAN OTOMATİK ÖLÇÜM (yol haritası 1.1) — arayüz
+   Akış: video seç → başlangıç/bitiş → ölçek (2 nokta ya da 4 köşe) → etikete dokun → izle → grafik + simülasyonla karşılaştır + ayarları oturt
+   Hesaplar core'daki SIM.renkLekesi / olcekKur / iziAnalizEt / izMetni ile yapılır (test edilebilir).
+   ===================================================================================== */
+function videoOlcumAc(p, kartaAktar) {
+  const M = p.mekanik = p.mekanik || {};
+  const dialog = h('dialog', { class: 'robot-sihirbaz video-olcum', 'aria-labelledby': 'vidBaslik' }); document.body.append(dialog);
+  dialog.onclose = () => { if (url) URL.revokeObjectURL(url); dialog.remove(); };
+  const video = h('video', { muted: true, playsinline: true, preload: 'auto' }); video.muted = true;
+  const cv = h('canvas', { class: 'video-tuval', role: 'img', 'aria-label': 'Video karesi' }); const g = cv.getContext('2d', { willReadFrequently: true });
+  const iz = h('div', { class: 'video-grafik', role: 'img', 'aria-label': 'Ölçülen hareket grafiği' });
+  let url = null, sonKare = null, bas = 0, bit = 0, olcek = { tip: 'iki', noktalar: [], cm: 50, en_cm: 50, boy_cm: 50 }, hedef = null, tol = 20, adim = 0, sonuc = null, simEgri = null, isaretler = [];
+  const fps = () => 30; const MAXW = 800;
+
+  const kareCiz = (ekstra, cizili) => { if (!video.videoWidth) return; if (!cizili) { if (sonKare) g.putImageData(sonKare, 0, 0); else g.drawImage(video, 0, 0, cv.width, cv.height); } if (ekstra) ekstra(g);
+    g.lineWidth = 3; for (const [x, y] of olcek.noktalar) { g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); g.strokeStyle = '#e67e00'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); }
+    if (olcek.noktalar.length > 1) { g.strokeStyle = '#e67e00'; g.setLineDash([6, 4]); g.beginPath(); olcek.noktalar.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (olcek.tip === 'dort' && olcek.noktalar.length === 4) g.closePath(); g.stroke(); g.setLineDash([]); }
+    if (isaretler.length > 1) { g.strokeStyle = '#22c55e'; g.lineWidth = 2; g.beginPath(); isaretler.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } };
+  /* kareye git: her istek kendi 'seeked' olayını bekler (eski isteğin geç gelen olayı yenisini erken bitirmesin), sonra karenin gerçekten çizilmesini bekler; zaman aşımında false döner ve o kare ölçüme alınmaz */
+  let gitNo = 0; const git = (t) => new Promise((res) => { const no = ++gitNo; let bitti = false; let z = null;
+    const son = (ok) => { if (bitti) return; bitti = true; clearTimeout(z); video.removeEventListener('seeked', f); res(ok && no === gitNo); };
+    const f = () => { if (video.requestVideoFrameCallback) { video.requestVideoFrameCallback(() => son(true)); setTimeout(() => son(true), 250); } else requestAnimationFrame(() => requestAnimationFrame(() => son(true))); };
+    video.addEventListener('seeked', f); z = setTimeout(() => son(false), 5000); video.currentTime = Math.max(0, Math.min(video.duration - 0.001, t)); });
+  /* kareyi tuvale al: tarayıcı bazen kareyi henüz çözmeden boş (saydam) verir, boşsa iki kez daha dener; olmazsa null */
+  const kareAl = async (t) => { if (!(await git(t))) return null; for (let deneme = 0; deneme < 3; deneme++) { g.clearRect(0, 0, cv.width, cv.height); g.drawImage(video, 0, 0, cv.width, cv.height); const im = g.getImageData(0, 0, cv.width, cv.height);
+      let dolu = 0; for (let q = 3; q < im.data.length; q += 4 * 997) if (im.data[q]) dolu++; if (dolu > 3) { sonKare = im; return im; } await new Promise(r => setTimeout(r, 80)); if (deneme === 1 && !(await git(t))) break; } if (sonKare) g.putImageData(sonKare, 0, 0); return null; };
+  const kareGoster = async (t) => { if (await kareAl(t)) kareCiz(null, true); };
+  const dokunma = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const msg = h('div', { class: 'msg', role: 'status' }); const hata = (m) => { msg.className = 'msg err'; msg.textContent = m; }; const bilgi = (m) => { msg.className = 'msg'; msg.textContent = m; };
+
+  const adimlar = ['Video', 'Başlangıç ve bitiş', 'Ölçek', 'Etiket', 'Sonuç'];
+  const ciz = () => {
+    dialog.replaceChildren(h('h2', { id: 'vidBaslik' }, 'Videodan otomatik ölçüm'), h('h3', {}, `${adim + 1} / ${adimlar.length} · ${adimlar[adim]}`));
+    const geri = h('button', { class: 'btn', on: { click: () => { if (adim === 0) dialog.close(); else { adim--; ciz(); } } } }, adim === 0 ? 'Kapat' : 'Geri');
+    const alt = (ileri) => h('div', { class: 'row' }, geri, ileri || null);
+    msg.textContent = ''; msg.className = 'msg';
+    if (adim === 0) {
+      const dosya = h('input', { type: 'file', accept: 'video/*' });
+      dosya.onchange = () => { const f = dosya.files[0]; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); video.src = url; bilgi('Video açılıyor…');
+        video.onloadedmetadata = async () => { const s = Math.min(1, MAXW / video.videoWidth); cv.width = Math.round(video.videoWidth * s); cv.height = Math.round(video.videoHeight * s); bas = 0; bit = video.duration; await kareGoster(0.01); adim = 1; ciz(); };
+        video.onerror = () => hata('Bu video açılamadı. Telefonun kamera ayarında "En uyumlu" (H.264) biçimi seç ya da videoyu MP4 olarak kaydet.'); };
+      dialog.append(h('p', { class: 'hint' }, 'Robotun hareket ettiği tek bir denemenin videosunu seç (düz gidiş ya da yerinde dönüş). En iyi sonuç için:'),
+        h('ul', { class: 'hint' }, h('li', {}, 'Telefon sabit dursun, mümkünse tam üstten çeksin ve sadece deneme alanını (1–1,5 m) görsün: tüm sahayı çekersen şerit çok küçük kalır.'), h('li', {}, 'Robotun üstüne parlak, sahada ve robotta başka yerde olmayan renkte uzun bir şerit yapıştır (en az 4 × 15 cm; pembe ya da açık mavi bant; robot sarıysa sarı/turuncu kullanma). Uzun şerit robotun yönünü de verir.'),
+          h('li', {}, 'Zemine bilinen uzaklıkta iki bant işareti koy (örn. 50 cm) ya da 50 × 50 cm bir kare çiz.'), h('li', {}, 'Robot videonun başında birkaç kare dursun; deneme sırasında PWM değerini not et.')),
+        h('label', { class: 'f' }, 'Video dosyası', dosya), msg, alt());
+    }
+    if (adim === 1) {
+      const sl = h('input', { type: 'range', min: 0, max: video.duration, step: 0.01, value: bas, 'aria-label': 'Videoda konum' }); const yazi = h('span', { class: 'hint' });
+      const goster = () => { yazi.textContent = `Konum ${(+sl.value).toFixed(2)} sn · Başlangıç ${bas.toFixed(2)} · Bitiş ${bit.toFixed(2)} sn (toplam ${(bit - bas).toFixed(1)} sn)`; };
+      sl.oninput = async () => { await kareGoster(+sl.value); goster(); }; goster();
+      dialog.append(cv, sl, yazi, h('div', { class: 'row' }, h('button', { class: 'btn sm', on: { click: () => { bas = +sl.value; if (bit <= bas) bit = video.duration; goster(); } } }, 'Başlangıç burası'), h('button', { class: 'btn sm', on: { click: () => { bit = +sl.value; if (bit <= bas) { hata('Bitiş başlangıçtan sonra olmalı.'); return; } goster(); } } }, 'Bitiş burası')),
+        h('p', { class: 'hint' }, 'Başlangıç: robot henüz durur halde. Bitiş: robot durduktan ya da duvara gelmeden hemen önce. En fazla 15 saniye.'), msg,
+        alt(h('button', { class: 'btn pri', on: { click: async () => { if (bit - bas < 0.3) { hata('Seçilen aralık çok kısa.'); return; } if (bit - bas > 15.5) { hata('En fazla 15 saniyelik bir aralık seç.'); return; } await kareGoster(bas + 0.01); adim = 2; ciz(); } } }, 'İleri')));
+    }
+    if (adim === 2) {
+      const tip = h('select', {}, h('option', { value: 'iki' }, 'İki nokta (tepeden çekim)'), h('option', { value: 'dort' }, 'Dört köşe (açılı çekim, perspektif düzeltilir)')); tip.value = olcek.tip;
+      const alanlar = h('div', { class: 'fields' }); const not = h('p', { class: 'hint' });
+      const yenile = () => { alanlar.replaceChildren(); if (olcek.tip === 'iki') { const c = h('input', { type: 'number', value: olcek.cm, min: 1 }); c.oninput = () => olcek.cm = +c.value; alanlar.append(h('label', { class: 'f' }, 'İki nokta arası (cm)', c)); not.textContent = `Videoda uzaklığını bildiğin iki noktaya dokun (${olcek.noktalar.length}/2).`; }
+        else { const en = h('input', { type: 'number', value: olcek.en_cm, min: 1 }), boy = h('input', { type: 'number', value: olcek.boy_cm, min: 1 }); en.oninput = () => olcek.en_cm = +en.value; boy.oninput = () => olcek.boy_cm = +boy.value;
+          alanlar.append(h('label', { class: 'f' }, 'Dikdörtgenin eni (cm)', en), h('label', { class: 'f' }, 'Boyu (cm)', boy)); not.textContent = `Zemindeki dikdörtgenin köşelerine sırayla dokun: sol üst, sağ üst, sağ alt, sol alt (${olcek.noktalar.length}/4).`; } kareCiz(); };
+      tip.onchange = () => { olcek.tip = tip.value; olcek.noktalar = []; yenile(); };
+      cv.onclick = (e) => { const gerek = olcek.tip === 'iki' ? 2 : 4; if (olcek.noktalar.length >= gerek) olcek.noktalar = []; olcek.noktalar.push(dokunma(e)); yenile(); };
+      yenile();
+      dialog.append(h('label', { class: 'f' }, 'Ölçek', tip), cv, not, alanlar, h('button', { class: 'btn sm', on: { click: () => { olcek.noktalar = []; yenile(); } } }, 'Noktaları sil'), msg,
+        alt(h('button', { class: 'btn pri', on: { click: () => { try { const gerek = olcek.tip === 'iki' ? 2 : 4; if (olcek.noktalar.length < gerek) throw new Error(`Önce ${gerek} noktaya dokun.`);
+          SIM.olcekKur(olcek.tip === 'iki' ? { tip: 'iki', a: olcek.noktalar[0], b: olcek.noktalar[1], cm: olcek.cm } : { tip: 'dort', noktalar: olcek.noktalar, en_cm: olcek.en_cm, boy_cm: olcek.boy_cm }); cv.onclick = null; adim = 3; ciz(); } catch (e) { hata(e.message); } } } }, 'İleri')));
+    }
+    if (adim === 3) {
+      const tl = h('input', { type: 'range', min: 6, max: 45, value: tol, 'aria-label': 'Renk toleransı' }); const durum = h('p', { class: 'hint' }, 'Robotun üstündeki renkli şeride dokun.');
+      const onizle = () => { kareCiz((gg) => { if (!hedef) return; const im = gg.getImageData(0, 0, cv.width, cv.height); const L = SIM.renkLekesi(im.data, cv.width, cv.height, hedef.hsv, tol, null);
+          const d = im.data; for (let i = 0; i < d.length; i += 4) { const [hh, ss, vv] = SIM.rgb2hsv(d[i], d[i + 1], d[i + 2]); let dh = Math.abs(hh - hedef.hsv[0]); if (dh > 180) dh = 360 - dh; if (dh <= tol && ss >= Math.max(0.22, hedef.hsv[1] * 0.45) && vv >= Math.max(0.18, hedef.hsv[2] * 0.35)) { d[i] = 0; d[i + 1] = 255; d[i + 2] = 80; } }
+          gg.putImageData(im, 0, 0); if (L.n) { gg.strokeStyle = '#fff'; gg.lineWidth = 2; gg.beginPath(); gg.arc(L.x, L.y, 14, 0, 7); gg.stroke(); }
+          durum.textContent = L.n ? `Etiket bulundu: ${L.n} piksel, uzunluk/en oranı ${L.uzama.toFixed(1)} ${L.uzama < 1.6 ? '(kare gibi: yön ölçülemez, sadece düz gidiş ölçülür)' : '(yön de ölçülür)'}. Yeşile boyanan yer sadece şerit olmalı; robotun gövdesi de boyanıyorsa şeridin ortasına dokun ya da toleransı azalt.` : 'Bu renkte bir şey bulunamadı: toleransı artır ya da etikete tekrar dokun.'; }); };
+      cv.onclick = (e) => { let [x, y] = dokunma(e); kareCiz();
+        /* parmak küçük etiketi tam tutturamaz: dokunulan yere yakın, çevresi tek renk olan (kenar karışımı olmayan) renkli pikseli al */
+        const R = Math.round(Math.max(10, cv.width * 0.035)), x0 = Math.max(0, Math.round(x) - R), y0 = Math.max(0, Math.round(y) - R), ww = Math.min(cv.width - x0, 2 * R + 1), hh = Math.min(cv.height - y0, 2 * R + 1);
+        const D = g.getImageData(x0, y0, ww, hh).data; const HS = []; for (let k = 0; k < ww * hh; k++) HS.push(SIM.rgb2hsv(D[k * 4], D[k * 4 + 1], D[k * 4 + 2]));
+        const tx = Math.round(x) - x0, ty = Math.round(y) - y0; let enIyi = -1e9, sec = null;
+        /* etiket küçük ve ayırt edici renkte olur: çevrede az bulunan renk tonu tercih edilir (gövde rengi bölgeyi doldurur) */
+        const kova = new Array(36).fill(0); let renkli = 0; for (const q of HS) if (q[1] >= 0.35 && q[2] >= 0.25) { kova[Math.floor(q[0] / 10) % 36]++; renkli++; }
+        for (let j = 1; j < hh - 1; j++) for (let i = 1; i < ww - 1; i++) { const q = HS[j * ww + i]; if (q[1] < 0.35 || q[2] < 0.25) continue; let fark = 0;
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const o = HS[(j + dj) * ww + i + di]; let dh = Math.abs(o[0] - q[0]); if (dh > 180) dh = 360 - dh; fark = Math.max(fark, o[1] < 0.3 ? 90 : dh); }
+          const sik = kova[Math.floor(q[0] / 10) % 36] / Math.max(1, renkli); const puan = -Math.hypot(i - tx, j - ty) * 0.6 - fark * 0.5 - sik * 25; if (puan > enIyi) { enIyi = puan; sec = [i, j, q]; } }
+        hedef = sec ? { hsv: sec[2].slice(), xy: [x0 + sec[0], y0 + sec[1]] } : { hsv: SIM.rgb2hsv(D[0], D[1], D[2]).map(() => 0), xy: [x, y] };
+        if (sec) { x = hedef.xy[0]; y = hedef.xy[1]; }
+        if (hedef.hsv[1] >= 0.25) { const im = g.getImageData(0, 0, cv.width, cv.height).data; const RR = cv.width * 0.12; for (let tekrar = 0; tekrar < 2; tekrar++) { const L = SIM.renkLekesi(im, cv.width, cv.height, hedef.hsv, tol, { x0: x - RR, y0: y - RR, x1: x + RR, y1: y + RR }); if (L.n > 4) { hedef.hsv = [L.hOrt, hedef.hsv[1], hedef.hsv[2]]; hedef.xy = [L.x, L.y]; } } } if (hedef.hsv[1] < 0.25) { hata('Dokunduğun yer renkli değil (gri/beyaz). Robotun üstündeki parlak renkli şeride dokun.'); hedef = null; return; } bilgi(''); onizle(); };
+      tl.oninput = () => { tol = +tl.value; onizle(); };
+      if (hedef) onizle(); else kareCiz();
+      dialog.append(cv, durum, h('label', { class: 'f' }, 'Renk toleransı', tl), msg, alt(h('button', { class: 'btn pri', on: { click: () => { if (!hedef) { hata('Önce etikete dokun.'); return; } cv.onclick = null; izle(); } } }, 'Ölçmeye başla')));
+    }
+    if (adim === 4 && sonuc) {
+      const A = sonuc; const tip = h('select', {}, h('option', { value: 'duz' }, 'Düz gidiş (cm)'), h('option', { value: 'don' }, 'Yerinde dönüş (°)')); tip.value = A.tip;
+      const pwm = h('input', { type: 'number', min: 1, max: 255, value: (M.kalibrasyon && M.kalibrasyon.olcum && M.kalibrasyon.olcum.duz_pwm) || 200 }); const pil = h('input', { type: 'number', min: 0, max: 100, value: 100 });
+      const ozet = h('div', { class: 'video-ozet' }); const yaz = () => { ozet.replaceChildren(
+          h('div', {}, h('b', {}, `${A.sure.toFixed(2)} sn`), h('span', {}, 'hareket süresi')), h('div', {}, h('b', {}, `${A.mesafe.toFixed(1)} cm`), h('span', {}, 'düz gidiş')),
+          h('div', {}, h('b', {}, `${A.enHiz.toFixed(1)} cm/s`), h('span', {}, 'en yüksek hız')), h('div', {}, h('b', {}, A.t90 == null ? '—' : `${A.t90.toFixed(2)} sn`), h('span', {}, 'hızın %90\'ına çıkış')),
+          h('div', {}, h('b', {}, A.toplamAci == null ? '—' : `${A.toplamAci.toFixed(0)}°`), h('span', {}, 'toplam dönüş (sola +)')), h('div', {}, h('b', {}, `${A.yanalKayma.toFixed(1)} cm`), h('span', {}, 'yana kayma'))); };
+      yaz(); grafik();
+      const karsilastir = h('button', { class: 'btn sm', on: { click: () => { bilgi('Simülasyon hesaplanıyor…'); setTimeout(() => { try {
+          const metin = SIM.izMetni(A, tip.value); const izv = SIM.hareketIziniOku(metin); const sonuclar = [];
+          for (const [ad, Eng] of [['2B', Match]].concat(Match3D ? [['3B', Match3D]] : [])) { const r = SIM.hareketIziniKarsilastir(p, Eng, tip.value, +pwm.value, izv, +pil.value); sonuclar.push([ad, r]); }
+          simEgri = { tip: tip.value, seriler: sonuclar.map(([ad, r]) => ({ ad, noktalar: r.sonuclar.map(s => [s.sure, s.sim]) })), gercek: izv.map(s => [s.sure, s.deger]) }; grafik();
+          const birim = tip.value === 'don' ? '°' : 'cm'; bilgi(sonuclar.map(([ad, r]) => `${ad}: son fark (sim − gerçek) ${r.sonFark.toFixed(1)} ${birim}${r.sonYuzdeFark == null ? '' : ` (%${r.sonYuzdeFark.toFixed(0)})`}, ortalama sapma ${r.rmse.toFixed(1)} ${birim}`).join(' · '));
+        } catch (e) { hata(e.message); } }, 30); } } }, 'Simülasyonla karşılaştır');
+      const oturt = h('button', { class: 'btn sm pri', on: { click: () => { bilgi('Ayarlar aranıyor…'); setTimeout(() => { try {
+          const T = Math.min(15, A.sure); const real = tip.value === 'don' ? { don: { pwm: +pwm.value, sure: T, olcum: Math.abs(A.toplamAci || 0) } } : { duz: { pwm: +pwm.value, sure: T, olcum: Math.abs(A.mesafe) } };
+          if (tip.value === 'don' && !A.aciVar) throw new Error('Dönüş için uzun şerit etiket gerekir (yön ölçülemedi).');
+          const K = M.kalibrasyon = M.kalibrasyon || {}; const notlar = [];
+          for (const [ad, Eng] of [['2B', Match]].concat(Match3D ? [['3B', Match3D]] : [])) { const onceki = K[ad] || {}; const r = SIM.autoCalibrate(p, Eng, Object.assign({}, real, tip.value === 'don' && onceki.hiz_carpani ? { hiz_carpani: onceki.hiz_carpani } : {}));
+            K[ad] = Object.assign({}, onceki, tip.value === 'don' ? { donus_direnci: r.donus_direnci } : { hiz_carpani: r.hiz_carpani }); notlar.push(`${ad}: ${tip.value === 'don' ? 'dönüş direnci ' + r.donus_direnci.toFixed(2) : 'hız ×' + r.hiz_carpani.toFixed(2)}`, ...r.notlar); }
+          K.olcum = Object.assign(K.olcum || {}, tip.value === 'don' ? { don_pwm: +pwm.value, don_sure: +T.toFixed(2), don_der: +Math.abs(A.toplamAci).toFixed(1) } : { duz_pwm: +pwm.value, duz_sure: +T.toFixed(2), duz_cm: +Math.abs(A.mesafe).toFixed(1) });
+          K.kaynak = 'video'; saveProfiles(); bilgi('Kaydedildi — ' + notlar.join(' · ') + '. Simülasyonla yeniden karşılaştırabilirsin.');
+        } catch (e) { hata(e.message); } }, 30); } } }, 'Ayarları buna göre oturt');
+      const aktar = h('button', { class: 'btn sm', on: { click: () => { try { kartaAktar && kartaAktar(tip.value, +pwm.value, SIM.izMetni(A, tip.value)); bilgi('Ölçüm "Video ile hareket karşılaştırması" kartına yazıldı.'); } catch (e) { hata(e.message); } } } }, 'Karşılaştırma kartına aktar');
+      const csv = h('button', { class: 'btn sm', on: { click: () => { const s = 'sure_sn;mesafe_cm;yanal_cm;aci_der;hiz_cms\n' + A.nokta.map(q => [q.t, q.mesafe, q.yanal, q.aci ?? '', q.hiz].map(v => typeof v === 'number' ? v.toFixed(3) : v).join(';')).join('\n');
+        const a = h('a', { href: URL.createObjectURL(new Blob([s], { type: 'text/csv' })), download: 'video_olcum.csv' }); document.body.append(a); a.click(); a.remove(); } } }, 'CSV indir');
+      dialog.append(cv, ozet, ...(A.kayip ? [h('p', { class: 'hint' }, `${A.kareSayisi} karenin ${A.kayip} tanesinde etiket bulunamadı (atlandı).`)] : []), iz,
+        h('div', { class: 'fields' }, h('label', { class: 'f' }, 'Deneme türü', tip), h('label', { class: 'f' }, 'Videodaki PWM', pwm), h('label', { class: 'f' }, 'Pil doluluğu (%)', pil)),
+        h('div', { class: 'row' }, karsilastir, oturt, aktar, csv), msg, alt());
+      tip.onchange = () => { A.tip = tip.value; simEgri = null; grafik(); };
+    }
+  };
+
+  function grafik() {
+    const A = sonuc; if (!A) return; const W = Math.round(Math.max(330, Math.min(660, (dialog.clientWidth || 660) - 40))), H = Math.round(W * 0.52); /* yazı her ekranda ≈12 px kalsın */
+    const tipD = A.tip === 'don'; const ger = simEgri && simEgri.tip === A.tip ? simEgri.gercek : A.nokta.filter(q => !tipD || q.aci != null).map(q => [q.t, tipD ? Math.abs(q.aci) : Math.abs(q.mesafe)]);
+    const seriler = simEgri && simEgri.tip === A.tip ? simEgri.seriler : []; const tum = ger.concat(...seriler.map(s => s.noktalar)).filter(q => Number.isFinite(q[0]) && Number.isFinite(q[1]));
+    const tMax = Math.max(0.5, ...tum.map(q => q[0])), vMax = Math.max(1, ...tum.map(q => q[1])) * 1.1; const sol = 40, alt = 26, ust = 40;
+    const X = (t) => (sol + (W - sol - 10) * t / tMax).toFixed(1), Y = (v) => (H - alt - (H - alt - ust) * v / vMax).toFixed(1);
+    const parca = [`<rect width="${W}" height="${H}" fill="#fff"/>`];
+    for (let i = 0; i <= 4; i++) { const v = vMax * i / 4; parca.push(`<line x1="${sol}" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e5e7eb"/><text x="${sol - 6}" y="${+Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`); }
+    for (let i = 0; i <= 5; i++) { const t = tMax * i / 5; parca.push(`<text x="${X(t)}" y="${H - 10}" text-anchor="${i === 5 ? 'end' : 'middle'}">${t.toFixed(1).replace('.', ',')} sn</text>`); }
+    parca.push(`<text x="4" y="${ust - 10}">${tipD ? 'derece' : 'cm'}</text>`);
+    const yol = (pts, renk, kalin, kesik) => pts.length ? `<polyline fill="none" stroke="${renk}" stroke-width="${kalin}"${kesik ? ' stroke-dasharray="6 4"' : ''} stroke-linejoin="round" points="${pts.filter(q => Number.isFinite(q[1])).map(([t, v]) => X(t) + ',' + Y(v)).join(' ')}"/>` : '';
+    const renk = { '2B': '#e67e00', '3B': '#2563eb' }; parca.push(yol(ger, '#111827', 2.5)); for (const s of seriler) parca.push(yol(s.noktalar, renk[s.ad] || '#16a34a', 2, true));
+    let lx = sol + 4; for (const [ad, r] of [['Gerçek (video)', '#111827']].concat(seriler.map(s => [`Sim. ${s.ad}`, renk[s.ad] || '#16a34a']))) { parca.push(`<rect x="${lx}" y="8" width="16" height="4" fill="${r}"/><text x="${lx + 20}" y="14">${ad}</text>`); lx += ad.length * 6.4 + 34; }
+    iz.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="system-ui,sans-serif" font-size="12" fill="#4b5563">${parca.join('')}</svg>`;
+  }
+
+  async function izle() {
+    adim = 4; dialog.replaceChildren(h('h2', { id: 'vidBaslik' }, 'Videodan otomatik ölçüm'), h('h3', {}, 'Ölçülüyor…')); const pr = h('progress', { max: 1, value: 0, style: 'width:100%' }); const yazi = h('p', { class: 'hint' });
+    let iptal = false; dialog.append(cv, pr, yazi, h('button', { class: 'btn', on: { click: () => { iptal = true; } } }, 'Durdur'));
+    const olc = SIM.olcekKur(olcek.tip === 'iki' ? { tip: 'iki', a: olcek.noktalar[0], b: olcek.noktalar[1], cm: olcek.cm } : { tip: 'dort', noktalar: olcek.noktalar, en_cm: olcek.en_cm, boy_cm: olcek.boy_cm });
+    const ham = []; isaretler = []; let son = { x: hedef.xy[0], y: hedef.xy[1] }; const R = Math.max(40, cv.width * 0.14); const dt = 1 / fps(); const N = Math.max(2, Math.round((bit - bas) / dt));
+    for (let k = 0; k <= N && !iptal; k++) {
+      const t = bas + k * dt; /* karenin ortasına git: tam sınırda tarayıcı bazen önceki kareyi gösteriyor */
+      const im = await kareAl(t + dt * 0.5);
+      if (!im) { ham.push(null); continue; }
+      let L = SIM.renkLekesi(im.data, cv.width, cv.height, hedef.hsv, tol, { x0: son.x - R, y0: son.y - R, x1: son.x + R, y1: son.y + R }); if (L.n < 6) L = SIM.renkLekesi(im.data, cv.width, cv.height, hedef.hsv, tol, null);
+      if (L.n < 6) { ham.push(null); } else { son = L; isaretler.push([L.x, L.y]); const [x, y] = olc(L.x, L.y); let a = null;
+        if (L.uzama > 1.6) { const q1 = olc(L.x - Math.cos(L.aci) * 8, L.y - Math.sin(L.aci) * 8), q2 = olc(L.x + Math.cos(L.aci) * 8, L.y + Math.sin(L.aci) * 8); a = Math.atan2(q2[1] - q1[1], q2[0] - q1[0]) * 180 / Math.PI; }
+        ham.push({ t: t - bas, x, y, a }); }
+      if (k % 3 === 0) { kareCiz(null, true); pr.value = k / N; yazi.textContent = `Kare ${k}/${N} · etiket ${ham.filter(Boolean).length} karede bulundu`; await new Promise(r => setTimeout(r, 0)); }
+    }
+    try { sonuc = SIM.iziAnalizEt(ham); simEgri = null; await kareGoster(bas + 0.5 / fps()); ciz(); } catch (e) { adim = 3; ciz(); hata(e.message); }
+  }
+  ciz(); dialog.showModal();
+}
+
 
 function gerceklikCard(p) {
   const durum = SIM.gerceklikKontrolu(p);
@@ -12865,7 +13120,9 @@ function videoIzCard(p) {
   return card('Video ile hareket karşılaştırması',
     h('p', { class: 'hint' }, 'Sabit PWM ile duruştan başlayan, yumurtasız ve duvara değmeyen tek denemeyi kullan. İlk satır 0;0. Sonraki her satıra saniye ve başlangıca göre cm veya dereceyi noktalı virgülle ayırarak yaz. Düz denemede simülasyon 35 cm çizgisinden başlar. Karşılaştırma sonucunun güvenilirliği için gerçek pil gerilimini, zemin türünü ve ölçüm yöntemini de aynı tut. Tek ölçüm, robotun her koşulda aynı davranacağını kanıtlamaz.'),
     h('div', { class: 'fields' }, h('label', { class: 'f' }, 'Deneme', type), h('label', { class: 'f' }, 'PWM', pwm),
-      h('label', { class: 'f' }, 'Başlangıç pil doluluğu (%)', battery)), source, compare, out, log);
+      h('label', { class: 'f' }, 'Başlangıç pil doluluğu (%)', battery)),
+    h('div', { class: 'row' }, h('button', { class: 'btn pri sm', on: { click: () => videoOlcumAc(p, (tip, pw, metin) => { type.value = tip; pwm.value = pw; source.value = metin; }) } }, 'Videodan otomatik ölç'), h('span', { class: 'hint' }, 'Videoyu seç, ölçeği ve robotun üstündeki renkli şeridi göster; değerler buraya kendiliğinden gelir.')),
+    source, compare, out, log);
 }
 function calibCard(p, M, rerender) {
   const K = M.kalibrasyon = M.kalibrasyon || {}; const O = K.olcum = K.olcum || { duz_pwm: 200, duz_sure: 1, duz_cm: null, don_pwm: 170, don_sure: 1, don_der: null };

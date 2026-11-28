@@ -194,4 +194,21 @@ for (const id of ['kirmizi4', 'yesil_buldozer', 'mavi_huni', 'siyah_kutu', 'ahsa
   const s0 = new SIM.Match({ profiles: { red: A } }).robots[0].state; const m = new SIM.Match({ profiles: { red: A }, saha: { ozel: [{ kind: 'red', x: s0.x + Math.cos(s0.th) * 0.26, y: s0.y + Math.sin(s0.th) * 0.26 }] } }); m.compileAll();
   while (m.time < 3.6) m.step(m.dt); const e = m.eggs[0], s = m.robots[0].state; const lx = (e.x - s.x) * Math.cos(s.th) + (e.y - s.y) * Math.sin(s.th);
   console.log(`Tek yönlü kapakçık: geri gidişten sonra yumurta robota göre x = ${(lx * 100).toFixed(1)} cm`); ok(lx < 0.12, 'tek yönlü kapakçık yumurtayı tutmadı'); }
+// 13) Videodan ölçüm (yol haritası 1.1): yapay karelerde bilinen hareket geri bulunmalı; perspektif düzeltmesi; boşluk doldurma
+{ const W = 320, H = 180, K = 2; const kare = (x, y, a) => { const d = new Uint8ClampedArray(W * H * 4); const c = Math.cos(a), sn = Math.sin(a);
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) { const i = (py * W + px) * 4; const wx = (px + 0.37) / K - x, wy = -(py + 0.41) / K - y, lx = wx * c + wy * sn, ly = -wx * sn + wy * c;
+      const serit = Math.abs(lx) < 6 && Math.abs(ly) < 1.5, govde = Math.abs(lx) < 14 && Math.abs(ly) < 14; d[i] = serit ? 235 : govde ? 235 : 200; d[i + 1] = serit ? 40 : govde ? 200 : 200; d[i + 2] = serit ? 150 : govde ? 40 : 195; d[i + 3] = 255; } return d; };
+  const olc = SIM.olcekKur({ tip: 'iki', a: [0, 0], b: [100, 0], cm: 50 }); const hedef = SIM.rgb2hsv(235, 40, 150);
+  const iz = (yol, n) => { const ham = []; for (let k = 0; k <= n; k++) { const t = k / 30, [x, y, a] = yol(t); const L = SIM.renkLekesi(kare(x, y, a), W, H, hedef, 20, null); if (L.n < 6) { ham.push(null); continue; }
+    const [cx, cy] = olc(L.x, L.y), q1 = olc(L.x - Math.cos(L.aci) * 8, L.y - Math.sin(L.aci) * 8), q2 = olc(L.x + Math.cos(L.aci) * 8, L.y + Math.sin(L.aci) * 8); ham.push({ t, x: cx, y: cy, a: L.uzama > 1.6 ? Math.atan2(q2[1] - q1[1], q2[0] - q1[0]) * 180 / Math.PI : null }); } return ham; };
+  const duz = iz((t) => { const tt = Math.max(0, t - 0.3); return [25 + Math.min(tt < 0.3 ? 66.7 * tt * tt : 6 + 40 * (tt - 0.3), 80), -45, 0]; }, 75);
+  const A = SIM.iziAnalizEt(duz); console.log(`Video ölçümü: düz ${A.mesafe.toFixed(1)} cm (gerçek 80), en hız ${A.enHiz.toFixed(1)} cm/s (gerçek 40)`);
+  ok(Math.abs(A.mesafe - 80) < 1.5 && Math.abs(A.enHiz - 40) < 2.5 && Math.abs(A.yanalKayma) < 1, 'video ölçümü düz gidişi yanlış ölçtü');
+  const bos = duz.map((q, i) => i >= 40 && i < 44 ? null : q); const B = SIM.iziAnalizEt(bos); ok(Math.abs(B.enHiz - 40) < 2.5 && B.kayip === 4, 'kayıp kareler hızı bozdu');
+  const don = iz((t) => [80, -45, Math.max(0, Math.min(Math.PI / 2, (t - 0.3) * 2.5))], 45); const D = SIM.iziAnalizEt(don); console.log(`Video ölçümü: dönüş ${D.toplamAci.toFixed(1)}° (gerçek 90, sola +), tür ${D.tip}`);
+  ok(Math.abs(D.toplamAci - 90) < 3 && D.tip === 'don', 'video ölçümü dönüşü yanlış ölçtü');
+  const metin = SIM.izMetni(A, 'duz'); const okunan = SIM.hareketIziniOku(metin); ok(okunan.length >= 3 && okunan[0].sure === 0 && Math.abs(okunan.at(-1).deger - 80) < 2, 'video ölçümü karşılaştırma metni okunamadı');
+  /* perspektif: yamuk görünen 50x50 cm kare → köşeler doğru cm'ye gitmeli; uzak kenar küçük göründüğü için resmin ortası yakın tarafa düşer (y = 18,75) */
+  const f = SIM.olcekKur({ tip: 'dort', noktalar: [[100, 50], [220, 50], [260, 170], [60, 170]], en_cm: 50, boy_cm: 50 }); const m = f(160, 110), k1 = f(260, 170);
+  ok(Math.abs(k1[0] - 50) < 1e-6 && Math.abs(k1[1]) < 1e-6 && Math.abs(m[0] - 25) < 0.01 && Math.abs(m[1] - 18.75) < 0.01, 'perspektif düzeltmesi yanlış'); }
 console.log(hata ? `\n${hata} TEST BAŞARISIZ` : '\nTÜM TESTLER GEÇTİ'); process.exit(hata ? 1 : 0);

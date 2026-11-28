@@ -469,6 +469,7 @@ const HAZNE_ORNEK = { var: true, agiz: { x0: 9, x1: 16, y0: -4.5, y1: 4.5 },
   kurallar: [{ servo: '10', min: 150, max: 180, hedef: 'bizim' }, { servo: '10', min: 0, max: 30, hedef: 'disari' }],
   bolmeler: [{ ad: 'bizim', kapasite: 5, kapak: '9', acik_min: 60, acik_max: 180, cikis: { x: -15, y: 0 } }], disari: { x: 4, y: -14, hiz_cms: 40 } };
 /*ROBOT_TANIT*/
+/*VIDEO_OLCUM*/
 
 function gerceklikCard(p) {
   const durum = SIM.gerceklikKontrolu(p);
@@ -521,7 +522,9 @@ function videoIzCard(p) {
   return card('Video ile hareket karşılaştırması',
     h('p', { class: 'hint' }, 'Sabit PWM ile duruştan başlayan, yumurtasız ve duvara değmeyen tek denemeyi kullan. İlk satır 0;0. Sonraki her satıra saniye ve başlangıca göre cm veya dereceyi noktalı virgülle ayırarak yaz. Düz denemede simülasyon 35 cm çizgisinden başlar. Karşılaştırma sonucunun güvenilirliği için gerçek pil gerilimini, zemin türünü ve ölçüm yöntemini de aynı tut. Tek ölçüm, robotun her koşulda aynı davranacağını kanıtlamaz.'),
     h('div', { class: 'fields' }, h('label', { class: 'f' }, 'Deneme', type), h('label', { class: 'f' }, 'PWM', pwm),
-      h('label', { class: 'f' }, 'Başlangıç pil doluluğu (%)', battery)), source, compare, out, log);
+      h('label', { class: 'f' }, 'Başlangıç pil doluluğu (%)', battery)),
+    h('div', { class: 'row' }, h('button', { class: 'btn pri sm', on: { click: () => videoOlcumAc(p, (tip, pw, metin) => { type.value = tip; pwm.value = pw; source.value = metin; }) } }, 'Videodan otomatik ölç'), h('span', { class: 'hint' }, 'Videoyu seç, ölçeği ve robotun üstündeki renkli şeridi göster; değerler buraya kendiliğinden gelir.')),
+    source, compare, out, log);
 }
 function calibCard(p, M, rerender) {
   const K = M.kalibrasyon = M.kalibrasyon || {}; const O = K.olcum = K.olcum || { duz_pwm: 200, duz_sure: 1, duz_cm: null, don_pwm: 170, don_sure: 1, don_der: null };
