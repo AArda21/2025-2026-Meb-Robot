@@ -197,3 +197,9 @@ Yeni profil alanları (genel, her robot kullanabilir):
 - 3B: Rapier teker küresi **sürtünmesiz** (sadece taşır), yük 2B ile aynı modelden; Rapier'den yalnız teker–zemin teması (havalanma) okunur. Lastik itkileri şasiye temas noktasında `applyImpulseAtPoint`. Şasi z-ataleti `rb.inertia`'ya eşitlenir (düzlemsel vekil aynı ataleti kullanıyor). Rapier 0.12'nin bildirdiği temas itkisi toplamı ağırlığın ~yarısı çıkıyor ve 4 tekerli katı şasiyi çapraz tekerlere keyfi yüklüyor — bu yüzden yük için kullanılmadı.
 - Sarı TT kitinde (4 TT + L298N) dönüş PWM'i 235'e çıkarıldı (170'te yerinde dönemiyor).
 - Test: `hizli_test.js` 15. bölüm; 2B↔3B: `test/karsilastir_2b3b.mjs`. Ajan tanımları: `.claude/agents/fizik-dogrulayici.md`, `arayuz-denetci.md`.
+## V4.12 3B görüntü (view3d.js)
+
+- Çizim çağrısı ~550 → ~65 (Antalya ↔ kırmızı4): statik robot parçaları ve kablolar malzeme türüne göre `mergeGeos()` ile tek geometride (köşe rengi), malzemeler `M()` önbelleğinden paylaşılır, yumurtalar tür başına `InstancedMesh`, teker lastik+diş / jant+kol tek geometri. Servo kolları (`servoPin`+`pivot`) ayrı mesh kalır (her kare döner). Yeni bir parça türü eklerken bu ayrıma uy.
+- Işık/ortam: PMREM ile prosedürel salon (tavan panelleri, lacivert tribün, mercan şerit; CDN/RoomEnvironment yok), hemisphere + eğik güneş (PCFSoft 2048) + dolgu + arka ışık, ACES. Güneş tam tepede olursa üstten kamerada parlama renkleri soldurur; bu yüzden eğik.
+- Düşük grafik: gölge haritası ve LED nokta ışığı kapalı, yerine robot/yumurta altında yumuşak leke gölge (alphaMap yeşil kanalı okur → doku siyah zemine gri tonlu çizilmeli, saydam değil).
+- Kamera: kipler arası yumuşak geçiş (`cam.goal`, dokunma/tekerlek iptal eder), `fitDist()` sahayı en/boy oranına göre sığdırır (telefonda kesilmez), takip kare hızından bağımsız. İz: zemine yapışık solan şerit (`updateTrail`). `view3d.stats()` çizim sayısı/bellek verir.
