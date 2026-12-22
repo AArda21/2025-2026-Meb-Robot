@@ -258,7 +258,7 @@ class Robot {
       // nominal gerilimdeki hücre değeri (yaklaşık %50 dolu) = B.hucre; dolu/boş arası doğrusal model
       this.battery = { volt, mAh: mah, tip, n, dolu: B.dolu * n, bos: B.bos * n, nom: B.hucre * n, rIc: B.rIc * n + 0.03, soc: 1, I: 0, V: B.dolu * n, Imax: 0, Vmin: 99, usedAh: 0 }; }
     const side = (o) => { const r = {}; for (const [k, v] of Object.entries(o || {})) r[k] = pin(v); return r; };
-    this.driver = { type: dkey, vBat: +((M.pil || {}).volt) || 7.4, drop: DRIVERS[dkey].dusum, maxA: DRIVERS[dkey].maxA, L: side(Dr.sol), R: side(Dr.sag), invL: !!Dr.sol_ters, invR: !!Dr.sag_ters, stby: pin(Dr.stby), raw: Dr };
+    this.driver = { type: dkey, vBat: +((M.pil || {}).volt) || 7.4, drop: DRIVERS[dkey].dusum, d0: DRIVERS[dkey].d0 ?? DRIVERS[dkey].dusum, rd: DRIVERS[dkey].rd ?? 0, sonum: DRIVERS[dkey].sonum || 'yavas', maxA: DRIVERS[dkey].maxA, L: side(Dr.sol), R: side(Dr.sag), invL: !!Dr.sol_ters, invR: !!Dr.sag_ters, stby: pin(Dr.stby), raw: Dr };
     this.parts = (M.parcalar || []).map(p => ({
       name: p.ad || 'parça', x: cm(p.x), y: cm(p.y), hx: cm(p.uzunluk) / 2, hy: cm(p.genislik ?? p.uzunluk) / 2,
       z0: cm(p.z0 ?? 0), z1: cm(p.z1 ?? 5), ang: (p.aci || 0) * Math.PI / 180, color: p.renk || '#6b7280', shape: p.sekil || 'kutu',
@@ -307,7 +307,7 @@ class Robot {
     // CdA ölçümü yoksa dış ölçülerden elde edilen kaba bir ön alan tahmini kullanılır.
     this.dragArea = drag != null && drag !== '' && Number.isFinite(+drag) && +drag >= 0
       ? +drag / 10000 : Math.max(0, maxY - minY) * height;
-    this.inertia = this.mass * ((maxX - minX) ** 2 + (maxY - minY) ** 2) / 12 || 0.005;
+    this.inertia = this.mass * ((maxX - minX) ** 2 + (maxY - minY) ** 2) / 12 || 0.005; this.boyut = { L: Math.max(0.05, maxX - minX), W: Math.max(0.05, maxY - minY), H: height };
     this.radius = 0.02 + Math.max(0.1, ...this.parts.map(p => p.servoPin != null && p.pivot ? Math.hypot(p.pivot[0], p.pivot[1]) + p.len : Math.hypot(Math.abs(p.x) + p.hx, Math.abs(p.y) + p.hy)));
   }
   reset(pose) {
@@ -369,24 +369,26 @@ class Robot {
   sideVoltage(side) {
     const D = this.driver, pins = side === 'L' ? D.L : D.R;
     const dig = (k) => k == null ? 0 : (this.duty(k) > 0.5 ? 1 : 0);
-    const Vs = Math.max(0, D.vBat * (this.batFactor || 1) - D.drop); let V = 0, mode = 'coast', d = 0;
+    const Vs = Math.max(0, D.vBat * (this.batFactor || 1) - this.surucuDusum(side)); let V = 0, mode = 'coast', d = 0, sonum = 'yavas';
     if (D.stby != null && !dig(D.stby)) return { V: 0, mode: 'coast', duty: 0 };
     const t = D.type;
     if (t === 'L9110' || t === 'DRV8833' || t === 'MX1508') {
       const a = this.duty(pins.ia), b = this.duty(pins.ib); d = Math.max(a, b);
-      if (a === 0 && b === 0) mode = 'coast'; else if (Math.abs(a - b) < 1e-6) { mode = 'brake'; } else { mode = 'drive'; V = (a - b) * Vs; d = Math.abs(a - b); }
+      if (a === 0 && b === 0) mode = 'coast'; else if (Math.abs(a - b) < 1e-6) { mode = 'brake'; } else { mode = 'drive'; V = (a - b) * Vs; d = Math.abs(a - b); sonum = Math.min(a, b) === 0 ? 'hizli' : 'yavas'; /* bir giriş LOW iken diğerine PWM: kapalı anda serbest (hızlı sönüm); bir giriş HIGH iken: fren (yavaş) */ }
     } else if (t === 'BTS7960') {
       const en = pins.en == null ? 1 : this.duty(pins.en); const a = this.duty(pins.rpwm), b = this.duty(pins.lpwm);
-      if (en <= 0.5) mode = 'coast'; else if (a === 0 && b === 0) { mode = 'brake'; d = 1; } else if (Math.abs(a - b) < 1e-6) { mode = 'brake'; d = a; } else { mode = 'drive'; V = (a - b) * Vs; d = Math.abs(a - b); }
+      if (en <= 0.001) mode = 'coast'; else if (a === 0 && b === 0) { mode = 'brake'; d = 1; } else if (Math.abs(a - b) < 1e-6) { mode = 'brake'; d = a; } else { mode = 'drive'; V = (a - b) * Vs * (en < 0.999 ? en : 1); d = Math.abs(a - b) * (en < 0.999 ? en : 1); sonum = en < 0.999 ? 'hizli' : 'yavas'; /* R_EN/L_EN'e PWM verilirse kapalı anda köprü serbest kalır */ }
     } else {
       const ek = pins.en ?? pins.pwm; const en = ek == null ? 1 : this.duty(ek); const i1 = dig(pins.in1), i2 = dig(pins.in2); d = en;
-      if (en <= 0) mode = 'coast'; else if (i1 === i2) mode = 'brake'; else { mode = 'drive'; V = (i1 ? 1 : -1) * Vs * en; }
+      if (en <= 0) mode = 'coast'; else if (i1 === i2) mode = 'brake'; else { mode = 'drive'; V = (i1 ? 1 : -1) * Vs * en; sonum = t === 'TB6612' ? 'yavas' : 'hizli'; /* L298N/L293D: EN'e PWM → kapalı anda serbest; TB6612: PWM LOW → kısa fren */ }
     }
     if (side === 'L' ? D.invL : D.invR) V = -V;
     if (this.gain) V *= this.gain[side];
     if (this.calib && this.calib.hiz !== 1) V *= this.calib.hiz;
-    return { V, mode, duty: d };
+    return { V, mode, duty: d, sonum };
   }
+  /* sürücünün gerilim düşümü: bir önceki adımdaki o yanın motor akımına göre (bipolar L298N'de akım arttıkça daha çok gerilim kaybolur) */
+  surucuDusum(side) { const D = this.driver; const I = (this._Iyan && this._Iyan[side]) || 0; return D.d0 + D.rd * Math.min(I, (D.maxA || 2) * 1.5); }
   ledColor() {
     if (this._ledOverride !== undefined) return this._ledOverride;
     const L = this.led; if (!L) return null;

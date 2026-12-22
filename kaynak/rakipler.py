@@ -183,8 +183,8 @@ def hepsi():
     parts += kepce_ve_kapak(8.6, "#374151") + ultrason_gorsel(8.0, 5.5) + ortak_ust(-2, 0, 7.7)
     parts += [sil("Pil", -9, -3.3, 4.85, 1.85, 6.5, "y", "#16a34a"), sil("Pil", -9, 3.3, 4.85, 1.85, 6.5, "y", "#16a34a")]
     P.append(profil("sari_tt_kit", "Sarı 4WD TT kiti (video)", Y,
-        "Videoda görülen klasik 4 motorlu akıllı araba kiti: iki kat pleksi, 4 sarı TT motor ve sarı teker, önde kapaklı kepçe. 3×18650 (11,1 V) varsayıldı: simülasyonda 2×18650 ve L298N kaybıyla 4 TT motor yerinde hiç dönemiyor. Temsili.",
-        kod("strateji.ino"),
+        "Videoda görülen klasik 4 motorlu akıllı araba kiti: iki kat pleksi, 4 sarı TT motor ve sarı teker, önde kapaklı kepçe. 3×18650 (11,1 V) varsayıldı: simülasyonda 2×18650 ve L298N kaybıyla 4 TT motor yerinde hiç dönemiyor. L298N (EN pinine PWM) ile 4 TT motor PWM 170 civarında da dönemediğinden dönüşler 235 ile yapılır. Temsili.",
+        kod("strateji.ino").replace("motorlar(170, -170)", "motorlar(235, -235)").replace("motorlar(-170, 170)", "motorlar(-235, 235)"),
         {"kutle_kg": 1.1, "agirlik_merkezi": {"x_cm": -2, "z_cm": 4.5}, "tekerlek": {"lastik": "kaucuk", "cap_cm": 6.5, "genislik_cm": 2.7, "iz_cm": 15.5, "x_cm": -2.5, "adet": 4, "dingil_cm": 11, "jant_renk": "#fbbf24", "lastik_renk": "#111827"},
          "sarhos_teker": N, "motor": {"model": "TT 1:48 6V"}, "pil": {"volt": 11.1}, "acil_stop": {"x": -7.5, "y": 4.5, "z": 7.7}, "parcalar": parts,
          "kablolar": kablolar(-2, 0, 7.9, [(8, 0, 5.5), (12.5, 5.5, 4.5), (3, 4.8, 3)], 6)},

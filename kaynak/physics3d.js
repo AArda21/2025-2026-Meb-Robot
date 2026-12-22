@@ -30,7 +30,7 @@ function makeMatch3D(R) {
           return SIM.tekYonIceride(e, f.rb, f.p, (e.x - cx) * ox + (e.y - cy) * oy) ? ok : null; },
         filterIntersectionPair: () => true };
       const fb = W.createRigidBody(R.RigidBodyDesc.fixed());
-      W.createCollider(fr(R.ColliderDesc.cuboid(F / 2 + 0.1, F / 2 + 0.1, 0.02).setTranslation(F / 2, F / 2, -0.02), 1.0).setCollisionGroups(grp(G_FLOOR, 0xffff)), fb);
+      this.floorCol = W.createCollider(fr(R.ColliderDesc.cuboid(F / 2 + 0.1, F / 2 + 0.1, 0.02).setTranslation(F / 2, F / 2, -0.02), 1.0).setCollisionGroups(grp(G_FLOOR, 0xffff)), fb);
       const t = 0.02, H = RULES.WALL_H;
       for (const [cx, cy, hx, hy] of [[-t / 2, F / 2, t / 2, F / 2 + t], [F + t / 2, F / 2, t / 2, F / 2 + t], [F / 2, -t / 2, F / 2 + t, t / 2], [F / 2, F + t / 2, F / 2 + t, t / 2]])
         this.wallColliders.add(W.createCollider(fr(R.ColliderDesc.cuboid(hx, hy, H / 2).setTranslation(cx, cy, H / 2), E.muWall, 0.15).setCollisionGroups(grp(G_WORLD, 0xffff)), fb).handle);
@@ -46,9 +46,12 @@ function makeMatch3D(R) {
       const scale = Math.min(1, rb.mass * 0.5 / (rb.wheelCount * 0.045 + gates.length * 0.02));
       const mw = 0.045 * scale, mg = 0.02 * scale;
       const mBody = rb.mass - rb.wheelCount * mw - gates.length * mg;
-      const L = 0.2, Wd = 0.17, Hh = 0.08;
+      /* V4.12: 3B gövde ataleti 2B ile aynı olsun (lastik çözücüsü düzlemsel vekilde rb.inertia kullanıyor; farklı atalet 2B/3B dönüşünü ayırıyordu) */
+      const B = rb.boyut || { L: 0.2, W: 0.17, H: 0.08 }, L = B.L, Wd = B.W, Hh = Math.min(0.15, B.H);
+      const Iteker = (rb.axles || [rb.wheelX]).reduce((a, ax) => a + 2 * mw * (ax * ax + rb.track * rb.track / 4), 0);
+      const Izz = Math.max(rb.inertia * 0.3, rb.inertia - Iteker - gates.length * mg * 0.01);
       const bd = R.RigidBodyDesc.dynamic().setTranslation(s.x, s.y, wr + 0.001).setRotation(yaw).setCanSleep(false)
-        .setAdditionalMassProperties(mBody, { x: rb.comX, y: 0, z: rb.comZ - wr }, { x: mBody * (Wd * Wd + Hh * Hh) / 12, y: mBody * (L * L + Hh * Hh) / 12, z: mBody * (L * L + Wd * Wd) / 12 }, { x: 0, y: 0, z: 0, w: 1 });
+        .setAdditionalMassProperties(mBody, { x: rb.comX, y: 0, z: rb.comZ - wr }, { x: mBody * (Wd * Wd + Hh * Hh) / 12, y: mBody * (L * L + Hh * Hh) / 12, z: Izz }, { x: 0, y: 0, z: 0, w: 1 });
       const ch = W.createRigidBody(bd); rb.body = ch;
       const addCol = (cd, body) => { const c = W.createCollider(cd.setCollisionGroups(RG), body); rb.colliders.add(c.handle); this.robotByCollider.set(c.handle, rb); return c; };
       for (const p of rb.parts) {
@@ -63,16 +66,16 @@ function makeMatch3D(R) {
         for (let i = 0; i < src.length; i += step) pts.push(src[i], src[i + 1], Math.max(src[i + 2], 0.004) - wr);
         const cd = R.ColliderDesc.convexHull(new Float32Array(pts)); if (cd) addCol(fr(cd.setDensity(0), E.muRobotEgg, 0.2), ch);
       }
-      if (rb.caster) { const cr = Math.max(0.004, rb.caster.r); addCol(fr(R.ColliderDesc.ball(cr).setTranslation(rb.caster.x, rb.caster.y, cr - wr).setDensity(0), 0.02), ch); }
+      if (rb.caster) { const cr = Math.max(0.004, rb.caster.r); addCol(fr(R.ColliderDesc.ball(cr).setTranslation(rb.caster.x, rb.caster.y, cr - wr).setDensity(0), rb.caster.crr ?? 0.03), ch); /* 2B'deki bilye yuvarlanma direnciyle aynı katsayı */ }
       rb.wheels = {}; rb.wheelList = [];
       for (const ax of (rb.axles || [rb.wheelX])) for (const [side, sy] of [['L', 1], ['R', -1]]) {
         const lp = [ax, sy * rb.track / 2, 0], wp = qRot(yaw, lp);
         const bdesc = R.RigidBodyDesc.dynamic().setTranslation(s.x + wp[0], s.y + wp[1], wr + 0.001).setRotation(yaw).setCanSleep(false);
-        const Jr = rb.motor.jRefl || 0; if (Jr > 0 && bdesc.setAdditionalMassProperties) bdesc.setAdditionalMassProperties(0, { x: 0, y: 0, z: 0 }, { x: 1e-7, y: Jr, z: 1e-7 }, { x: 0, y: 0, z: 0, w: 1 }); // redüktörden yansıyan rotor ataleti
+        /* V4.12: rotor ataleti ve lastik sürtünmesi ortak çözücüde (SIM.lastikCoz); Rapier teker küresi sürtünmesiz, sadece yükü taşır */
         const body = W.createRigidBody(bdesc);
         // Lastik: zeminle tek noktadan (gerçek lastik izi gibi) değen küre + yumurta/duvar/robotla çarpışan ince silindir.
         // (Düz silindirin iki kenarı zemine ayrı ayrı sürtüp dönüşü olduğundan çok zorlaştırıyordu.)
-        const wcol = W.createCollider(fr(R.ColliderDesc.ball(wr).setDensity(mw / (4 / 3 * Math.PI * wr * wr * wr)), (rb.muS + rb.muK) / 2, 0).setCollisionGroups(grp(bit, G_FLOOR)), body); rb.colliders.add(wcol.handle); this.robotByCollider.set(wcol.handle, rb);
+        const wcol = W.createCollider(fr(R.ColliderDesc.ball(wr).setDensity(mw / (4 / 3 * Math.PI * wr * wr * wr)), 0, 0).setCollisionGroups(grp(bit, G_FLOOR)), body); rb.colliders.add(wcol.handle); this.robotByCollider.set(wcol.handle, rb);
         { const side = W.createCollider(fr(R.ColliderDesc.cylinder(rb.wheelW / 2, wr * 0.985).setDensity(0), E.muRobotEgg, 0.1).setCollisionGroups(grp(bit, 0xffff & ~bit & ~G_FLOOR)), body); rb.colliders.add(side.handle); this.robotByCollider.set(side.handle, rb); }
         const j = W.createImpulseJoint(R.JointData.revolute({ x: lp[0], y: lp[1], z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }), ch, body, true);
         if (j.configureMotorModel && R.MotorModel) j.configureMotorModel(R.MotorModel.ForceBased);
@@ -90,6 +93,29 @@ function makeMatch3D(R) {
       }
       this.syncRobot(rb);
     }
+    /* V4.12 ortak lastik modeli: teker yükü (N) Rapier'in bir önceki adımdaki teker–zemin temas itkisinden okunur (yük aktarımı ve devrilme gerçek geometriden),
+       lastik ve motor kuvvetleri 2B ile aynı SIM.lastikCoz'dan gelir, şasiye temas noktasında uygulanır. */
+    lastik3D(rb, dt) {
+      const ch = rb.body, q = ch.rotation(), lv = ch.linvel(), av = ch.angvel(); const com = ch.worldCom ? ch.worldCom() : ch.translation();
+      const fw = qRot(q, [1, 0, 0]); let fx = fw[0], fy = fw[1]; const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
+      /* yük: 2B ile aynı model (duruş dağılımı + ivmeden yük aktarımı). Katı 4 tekerli şasi hiperstatiktir; Rapier yükü çapraz tekerlere keyfi dağıtabiliyordu,
+         gerçekte lastik esnekliği eşitler. Rapier'den sadece tekerin yere değip değmediği alınır (yumurtanın üstüne çıkma, havalanma). */
+      const g = RULES.G, v0 = rb._vPrev3 || [lv.x, lv.y], ax = (lv.x - v0[0]) / dt, ay = (lv.y - v0[1]) / dt; rb._vPrev3 = [lv.x, lv.y]; const aLim = 1.5 * g;
+      rb._aF = Math.max(-aLim, Math.min(aLim, (rb._aF || 0) * 0.8 + (ax * fx + ay * fy) * 0.2)); rb._aL = Math.max(-aLim, Math.min(aLim, (rb._aL || 0) * 0.8 + (-ax * fy + ay * fx) * 0.2));
+      const Y = SIM.tekerYukleri(rb, rb._aF, rb._aL); const C = []; let topY = 0, topT = 0;
+      for (const wh of rb.wheelList) { const key = wh.side + rb.axles.indexOf(wh.ax); const t = wh.body.translation();
+        let temas = true; try { temas = false; this.world.contactPair(wh.col, this.floorCol, (man) => { if (man.numContacts() > 0) temas = true; }); } catch (e) { temas = t.z <= rb.wheelR + 0.003; }
+        const N = temas ? Y.N[key] : 0; topY += Y.N[key]; topT += N; wh.N = N;
+        C.push({ key, side: wh.side, ai: rb.axles.indexOf(wh.ax), wh, rx: t.x - com.x, ry: t.y - com.y, pz: t.z - rb.wheelR, fx, fy, N, fm: SIM.floorMu(this, t.x, t.y) }); }
+      if (topT > 1e-6 && topT < topY) for (const c of C) c.N *= topY / topT; /* bir teker havadaysa ağırlık yerdekilere biner */
+      const P = { vx: lv.x, vy: lv.y, w: av.z, m: rb.mass, I: rb.inertia }; SIM.lastikCoz(rb, P, C, dt);
+      const axle = qRot(q, [0, 1, 0]);
+      for (const c of C) { const jx = c.jf * c.fx - c.jl * c.fy, jy = c.jf * c.fy + c.jl * c.fx; const t = c.wh.body.translation();
+        if (c.jf || c.jl) ch.applyImpulseAtPoint({ x: jx, y: jy, z: 0 }, { x: t.x, y: t.y, z: c.pz }, true);
+        /* görünüş için teker gövdesini çözücüdeki hızla döndür (sürtünmesiz olduğundan kuvvet aktarmaz) */
+        c.wh.j.configureMotorVelocity(c.t.w, 0.02); c.wh.mode = c.mode; c.wh.V = c.V; c.wh.w = c.t.w; c.wh.F = c.t.F; c.wh.kayma = c.t.kayma; }
+      rb.havada = Y.havada || C.some(c => c.N <= 0);
+    }
     step(dt) {
       this.useRng();
       for (const rb of this.robots) rb.runPrograms(this.time);
@@ -99,29 +125,7 @@ function makeMatch3D(R) {
         const velocity = rb.body.linvel();
         const air = SIM.airImpulse(rb, velocity.x, velocity.y, dt);
         rb.body.applyImpulse({ ...air, z: 0 }, true);
-        const M = rb.motor, k = M.tStall / M.w0;
-        for (const wh of rb.wheelList) { const side = wh.side;
-          const { V, mode, duty } = rb.sideVoltage(side);
-          let target = 0, damp = 1e-6; // boşta: motor serbest, sadece dişli sürtünmesi (aşağıda) frenler
-          if (mode === 'drive') { target = (V / M.vNom) * M.w0; damp = k; } else if (mode === 'brake') { damp = k * Math.max(duty || 1, 0.05); }
-          if (rb.kusur && mode === 'drive') damp *= rb.kusur.tork[side];
-          if (wh.col && ((this._fmT = (this._fmT || 0) + 1) % 25 === 0)) { const t = wh.body.translation(); try { wh.col.setFriction(wh.mu0 * SIM.floorMu(this, t.x, t.y)); } catch (e) { } }
-          wh.j.configureMotorVelocity(target, damp); wh.mode = mode; wh.V = V; wh.target = target; wh.damp = damp; wh.duty = duty ?? 1;
-          // 2B ile aynı yuvarlanma katsayısı. Teker havadayken zemin direnci uygulanmaz.
-          const q = rb.body.rotation(), axis = qRot(q, [0, 1, 0]);
-          const wa = wh.body.angvel(), ca = rb.body.angvel();
-          const wr = (wa.x - ca.x) * axis[0] + (wa.y - ca.y) * axis[1] + (wa.z - ca.z) * axis[2];
-          if (Math.abs(wr) > 0.3) {
-            const onFloor = wh.body.translation().z <= rb.wheelR + 0.002;
-            const load = rb.mass * RULES.G * rb.loadFrac * rb.axleLoad[rb.axles.indexOf(wh.ax)] / 2;
-            const rolling = onFloor ? rb.crr * load * rb.wheelR : 0;
-            const j = -Math.sign(wr) * Math.min((M.tFric + rolling) * dt,
-              Math.abs(wr) * (M.jRefl + rb.mass * rb.wheelR ** 2 / rb.wheelCount));
-            const impulse = { x: axis[0] * j, y: axis[1] * j, z: axis[2] * j };
-            wh.body.applyTorqueImpulse(impulse, true);
-            rb.body.applyTorqueImpulse({ x: -impulse.x, y: -impulse.y, z: -impulse.z }, true);
-          }
-        }
+        this.lastik3D(rb, dt);
         if (rb.caster && rb.caster.tip === 'sarhos') { // döner (sarhoş) teker: 2B ile aynı model, şasiye yana itki olarak
           const C = rb.caster, q = rb.body.rotation(), cp = qRot(q, [C.x, C.y, 0]), t = rb.body.translation(), lv = rb.body.linvel(), av = rb.body.angvel();
           const vx = lv.x - av.z * cp[1], vy = lv.y + av.z * cp[0], sp = Math.hypot(vx, vy); if (C.phi == null) C.phi = rb.state.th;
@@ -143,9 +147,7 @@ function makeMatch3D(R) {
       s.tilt = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (q.x * q.x + q.y * q.y)))) * 180 / Math.PI;
       const axle = qRot(q, [0, 1, 0]), fwd = qRot(q, [1, 0, 0]);
       for (const side of ['L', 'R']) { const ws = rb.wheelList.filter(w => w.side === side); let F = 0, rpm = 0, slip = false;
-        for (const wh of ws) { const wa = wh.body.angvel(); const wrel = (wa.x - av.x) * axle[0] + (wa.y - av.y) * axle[1] + (wa.z - av.z) * axle[2];
-          const wl = wh.body.linvel(); const vf = wl.x * fwd[0] + wl.y * fwd[1] + wl.z * fwd[2]; wh.spin += wrel * this.dt;
-          F += (wh.damp || 0) * ((wh.target || 0) - wrel) / rb.wheelR; if (wh.mode === 'drive') rb._Iacc = (rb._Iacc || 0) + rb.motor.iStall * Math.min(1.2, Math.abs((wh.damp || 0) * ((wh.target || 0) - wrel)) / rb.motor.tStall) * (wh.duty ?? 1); rpm += wrel * 60 / (2 * Math.PI) / ws.length; slip = slip || Math.abs(wrel * rb.wheelR - vf) > 0.04; }
+        for (const wh of ws) { wh.spin += (wh.w || 0) * this.dt; F += wh.F || 0; rpm += (wh.w || 0) * 60 / (2 * Math.PI) / ws.length; slip = slip || (wh.kayma || 0) > 0.03; }
         const wi = rb.wheelInfo[side], w0 = ws[0]; wi.V = w0.V || 0; wi.F = F; wi.slip = slip; wi.rpm = rpm; wi.mode = w0.mode; wi.spin = w0.spin;
       }
       for (const g of rb.gates) { let d = (yawOf(g.body.rotation()) - s.th) * 180 / Math.PI; d = ((d % 360) + 540) % 360 - 180; rb.servoAng[g.p.servoPin] = (d - g.p.angOff) / (g.p.dir || 1); rb.servoVel[g.p.servoPin] = 0; }

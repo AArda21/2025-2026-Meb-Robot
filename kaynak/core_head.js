@@ -76,14 +76,16 @@ const MOTORS = {
   'JGB37-520 12V 107': { ad: 'JGB37-520 (12V, 107 rpm)', volt: 12, rpm: 107, tork: 10, surt: 1.3, akim: 3.2, oran: 56, rotorJ: 8e-7 },
   'ozel': { ad: 'Özel (kendim gireceğim)' },
 };
+/* d0 + rd·I: akıma bağlı gerilim düşümü (L298N bipolar: ~1,2 V + 0,7 Ω; MOSFET sürücüler: Rds(on) toplamı).
+   sonum: PWM'in kapalı anında akım nasıl söner — 'hizli' = motor serbest kalır (L298N'de EN pinine PWM, tek girişe PWM + diğeri LOW), 'yavas' = kısa devre freni (BTS7960, TB6612). */
 const DRIVERS = {
-  L298N: { ad: 'L298N', dusum: 1.9, maxA: 2, pins: ['en', 'in1', 'in2'] },
-  L293D: { ad: 'L293D', dusum: 2.0, maxA: 0.6, pins: ['en', 'in1', 'in2'] },
-  TB6612: { ad: 'TB6612FNG', dusum: 0.2, maxA: 1.2, pins: ['pwm', 'in1', 'in2'], stby: true },
-  BTS7960: { ad: 'BTS7960 (IBT-2)', dusum: 0.1, maxA: 30, pins: ['en', 'rpwm', 'lpwm'] },
-  L9110: { ad: 'L9110S', dusum: 0.4, maxA: 0.8, pins: ['ia', 'ib'] },
-  DRV8833: { ad: 'DRV8833', dusum: 0.2, maxA: 1.2, pins: ['ia', 'ib'] },
-  MX1508: { ad: 'MX1508', dusum: 0.3, maxA: 1.5, pins: ['ia', 'ib'] },
+  L298N: { ad: 'L298N', dusum: 1.9, d0: 1.2, rd: 0.7, sonum: 'hizli', maxA: 2, pins: ['en', 'in1', 'in2'] },
+  L293D: { ad: 'L293D', dusum: 2.0, d0: 1.3, rd: 1.2, sonum: 'hizli', maxA: 0.6, pins: ['en', 'in1', 'in2'] },
+  TB6612: { ad: 'TB6612FNG', dusum: 0.2, d0: 0, rd: 0.5, sonum: 'yavas', maxA: 1.2, pins: ['pwm', 'in1', 'in2'], stby: true },
+  BTS7960: { ad: 'BTS7960 (IBT-2)', dusum: 0.1, d0: 0, rd: 0.032, sonum: 'yavas', maxA: 30, pins: ['en', 'rpwm', 'lpwm'] },
+  L9110: { ad: 'L9110S', dusum: 0.4, d0: 0.15, rd: 0.6, sonum: 'hizli', maxA: 0.8, pins: ['ia', 'ib'] },
+  DRV8833: { ad: 'DRV8833', dusum: 0.2, d0: 0, rd: 0.36, sonum: 'hizli', maxA: 1.2, pins: ['ia', 'ib'] },
+  MX1508: { ad: 'MX1508', dusum: 0.3, d0: 0, rd: 0.5, sonum: 'hizli', maxA: 1.5, pins: ['ia', 'ib'] },
 };
 const SENSOR_TYPES = {
   'HC-SR04': { ad: 'HC-SR04 ultrasonik', pins: ['trig', 'echo'], ip: 'ultrasonik mesafe' },

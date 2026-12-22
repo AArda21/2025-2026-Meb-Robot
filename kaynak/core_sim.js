@@ -144,6 +144,69 @@ function calibYaw(rb, w, dt) {
   const v = (sd) => ((rb.wheelInfo[sd] || {}).rpm || 0) * 2 * Math.PI / 60 * rb.wheelR; const wk = (v('R') - v('L')) / rb.track;
   if (Math.abs(wk) < 0.05 || Math.sign(wk) * w >= Math.abs(wk)) return 0; return Math.sign(wk) * Math.min(-a, Math.abs(wk - w));
 }
+/* ===================== ORTAK LASTİK + MOTOR ÇÖZÜCÜSÜ (V4.12) — 2B ve 3B aynı fonksiyonu kullanır =====================
+   Her tekerin kendi dönüş hızı (w, rad/s, teker mili) vardır. Temas noktasında kayma hızı vektörü
+     s = (teker noktasının ileri hızı − w·r , yanal hız)
+   tek bir örtük (impuls) çözümle sıfırlanmaya çalışılır; gereken kuvvet sürtünme dairesini (μs·N) aşarsa teker kayar ve
+   kuvvet μk(kayma hızı)·N'ye iner (Stribeck: yavaş kaymada μs'ye yakın, hızlı kaymada μk). Böylece:
+   ileri itiş ile yana tutunma aynı daireyi paylaşır, 4 tekerli robotun yerinde dönerken tekerlerin yana sürtmesi kendiliğinden çıkar,
+   motor teker hızına göre tork verir (zemine göre değil): patinajda teker hızlanır, frende kilitlenir.
+   Motor örtük çözülür (kararlı): w ← (J·w + dt·kd·w_hedef) / (J + dt·kd); kd = tork/devir eğimi (sürüşte), frende kd·doluluk.
+   P: düzlemsel gövde vekili {vx, vy, w, m, I}. C: temaslar [{key, side, ai, rx, ry, fx, fy, N, fm}] (rx, ry: ağırlık merkezinden temas noktası, dünya ekseni). */
+const LASTIK = { vStribeck: 0.03, tekrar: 8, tauOran: 0.15 /* motor elektrik zaman sabiti L/R ≈ 0,3 ms ÷ PWM periyodu (490 Hz ≈ 2 ms) */ };
+function lastikCoz(rb, P, C, dt) {
+  const M = rb.motor, k = M.tStall / M.w0, r = rb.wheelR, T = rb._tek || (rb._tek = {});
+  const Jw = (M.jRefl || 0) + 0.5 * 0.045 * r * r + 1e-7;
+  const sv = {}; const gerilim = (sd) => sv[sd] || (sv[sd] = rb.sideVoltage(sd));
+  for (const c of C) {
+    const t = T[c.key] || (T[c.key] = { w: ((P.vx - P.w * c.ry) * c.fx + (P.vy + P.w * c.rx) * c.fy) / r, F: 0, Fl: 0, kayma: 0 });
+    const { V, mode, duty, sonum } = gerilim(c.side); let kd = 0, wt = 0;
+    if (mode === 'drive') { kd = k * (rb.kusur ? rb.kusur.tork[c.side] : 1); wt = (V / M.vNom) * M.w0;
+      /* hızlı sönüm (L298N EN-PWM vb.): akım sadece PWM'in açık anında akar ve kapalı anda hemen söner. Motor tam gerilimi kısa süre görür:
+         tork ≈ f(d)·k·(tam gerilimdeki devir − w). Yükte yavaş, boşta hızlı; düşük PWM'de akım yükselemediği için kalkış zorlaşır. */
+      const d = duty ?? 1; if (sonum === 'hizli' && d > 0 && d < 0.999) { const a = LASTIK.tauOran; const f = Math.max(0, d - a * (1 - Math.exp(-d / a)) * (1 - d)); wt /= d; kd *= f; c.hizli = true; } } else if (mode === 'brake') kd = k * Math.max(duty ?? 1, 0.05);
+    c.t = t; c.Jp = Jw + kd * dt; c.mode = mode; c.V = V;
+    t.w = (Jw * t.w + dt * kd * wt) / c.Jp;
+    if (mode === 'drive') { const tau = kd * (wt - t.w), Im = M.iStall * Math.min(1.2, Math.abs(tau) / M.tStall); rb._Iacc = (rb._Iacc || 0) + Im * (c.hizli ? 1 : (duty ?? 1)); c.tau = tau; c.Im = Im; } else { c.tau = mode === 'brake' ? -kd * t.w : 0; c.Im = 0; }
+    /* redüktör sürtünmesi + lastiğin yuvarlanma direnci: teker milini yavaşlatan Coulomb torku (sıfırı geçmez) */
+    const dw = (M.tFric + rb.crr * c.N * r) * dt / c.Jp; t.w = Math.abs(t.w) <= dw ? 0 : t.w - Math.sign(t.w) * dw;
+    c.jf = 0; c.jl = 0;
+  }
+  const muS = rb.muS, muK = rb.muK, vS = LASTIK.vStribeck;
+  for (let it = 0; it < LASTIK.tekrar; it++) for (const c of C) {
+    if (c.N <= 0) continue; const t = c.t;
+    const pvx = P.vx - P.w * c.ry, pvy = P.vy + P.w * c.rx; const sf = pvx * c.fx + pvy * c.fy - t.w * r, sl = -pvx * c.fy + pvy * c.fx;
+    const crf = c.rx * c.fy - c.ry * c.fx, crl = c.rx * c.fx + c.ry * c.fy; /* r × f ve r × l (l = (−fy, fx)) */
+    const Wff = 1 / P.m + crf * crf / P.I + r * r / c.Jp, Wll = 1 / P.m + crl * crl / P.I, Wfl = crf * crl / P.I, det = Wff * Wll - Wfl * Wfl;
+    const df = -(Wll * sf - Wfl * sl) / det, dl = -(-Wfl * sf + Wff * sl) / det;
+    let nf = c.jf + df, nl = c.jl + dl; const mag = Math.hypot(nf, nl), lim = muS * c.fm * c.N * dt;
+    if (mag > lim) { /* kayıyor: kinetik sürtünme kayma hızının tam tersi yönünde (Coulomb); bir bileşende kaymayı ters çevirecek kadar ileri gitme (hafif teker milinde titreşmesin) */
+      const ks = Math.hypot(sf, sl); const mu = muK + (muS - muK) * Math.exp(-(ks / vS) * (ks / vS)); const Fm = mu * c.fm * c.N * dt;
+      let tf, tl; if (ks > 1e-5) { tf = -sf / ks * Fm; tl = -sl / ks * Fm; } else { tf = nf / mag * Fm; tl = nl / mag * Fm; }
+      const kes = (hedef, eski, statik) => statik >= eski ? Math.min(Math.max(hedef, Math.min(eski, statik)), Math.max(eski, statik)) : Math.max(Math.min(hedef, Math.max(eski, statik)), Math.min(eski, statik));
+      nf = kes(tf, c.jf, nf); nl = kes(tl, c.jl, nl); }
+    const ef = nf - c.jf, el = nl - c.jl; c.jf = nf; c.jl = nl;
+    const jx = ef * c.fx - el * c.fy, jy = ef * c.fy + el * c.fx; P.vx += jx / P.m; P.vy += jy / P.m; P.w += (c.rx * jy - c.ry * jx) / P.I; t.w -= ef * r / c.Jp;
+  }
+  const Iy = rb._Iyan || (rb._Iyan = { L: 0, R: 0 }); Iy.L = 0; Iy.R = 0; for (const c of C) Iy[c.side] += c.Im || 0;
+  for (const c of C) { const t = c.t; t.F = c.jf / dt; t.Fl = c.jl / dt; const pvx = P.vx - P.w * c.ry, pvy = P.vy + P.w * c.rx; t.kayma = Math.hypot(pvx * c.fx + pvy * c.fy - t.w * r, -pvx * c.fy + pvy * c.fx); t.N = c.N; }
+  return C;
+}
+/* Teker yükleri: duruşta ağırlık dağılımı + ivmeden doğan yük aktarımı (ağırlık merkezi yüksekliği h).
+   İleri ivmede arka tekerlere, dönüşte dış tekerlere yük biner; bir teker yükü sıfıra inerse o teker havalanmış demektir (devrilme uyarısı). */
+function tekerYukleri(rb, aF, aL) {
+  const g = RULES.G, m = rb.mass, h = Math.max(0.005, rb.comZ || 0.05), NA = rb.axles.length, out = {};
+  const Wt = m * g * rb.loadFrac;
+  /* ileri-geri: 4 tekerde iki dingil arasında; 2 teker + sarhoşta tekerler ile sarhoş arasında (ivmede arka/öne) */
+  let dLong = 0; if (NA > 1) dLong = m * aF * h / Math.max(0.03, rb.axles[0] - rb.axles[1]);
+  let dCast = 0; if (rb.caster) dCast = m * aF * h / Math.max(0.03, Math.abs(rb.wheelX - rb.caster.x)) * Math.sign(rb.wheelX - rb.caster.x);
+  const dLat = m * aL * h / Math.max(0.03, rb.track); /* sola ivme (aL > 0) → sağ tekerlere yük */
+  let havada = false;
+  for (let ai = 0; ai < NA; ai++) for (const [sd, sy] of [['L', 1], ['R', -1]]) {
+    let N = (Wt - dCast) * rb.axleLoad[ai] / 2 + (NA > 1 ? (ai === 0 ? -dLong / 2 : dLong / 2) : 0) - sy * dLat / NA;
+    if (N < 0) { havada = true; N = 0; } out[sd + ai] = N; }
+  return { N: out, havada };
+}
 /* Tek yönlü kapakçık: d = yumurta merkezinin kapakçık düzleminden 'dışarı' yönündeki uzaklığı.
    Yumurta tamamen içeri geçince (d < −(r + kalınlık/2)) 'içeride' işaretlenir ve o andan sonra kapakçıkla çarpışır (dışarı çıkamaz).
    Tam geçmeden çarpışmayı açmak, kapakçığın içine gömülü yumurtayı sertçe itip robotu yalpalatıyordu. */
@@ -264,30 +327,21 @@ class Match {
     this.referee(dt);
   }
   drive2D(rb, dt) {
-    const s = rb.state, g = RULES.G, M = rb.motor; const c = Math.cos(s.th), n = Math.sin(s.th), fx = c, fy = n, lx = -n, ly = c;
-    const Nc = rb.mass * g * (1 - rb.loadFrac); const k = M.tStall / M.w0; const NA = rb.axles.length;
-    for (const [side, sy] of [['L', 1], ['R', -1]]) { let sV = 0, sF = 0, sSlip = false, sRpm = 0, sMode = 'coast';
-     for (let ai = 0; ai < NA; ai++) {
-      const Nw = rb.mass * g * rb.loadFrac * rb.axleLoad[ai] / 2;
+    const s = rb.state, g = RULES.G; const c = Math.cos(s.th), n = Math.sin(s.th), fx = c, fy = n;
+    /* ivme (bir önceki adımdan, süzülmüş) → yük aktarımı */
+    const v0 = rb._vPrev || [s.vx, s.vy]; const ax = (s.vx - v0[0]) / dt, ay = (s.vy - v0[1]) / dt; rb._vPrev = null;
+    const aLim = 1.5 * g; rb._aF = clamp((rb._aF || 0) * 0.8 + (ax * fx + ay * fy) * 0.2, -aLim, aLim); rb._aL = clamp((rb._aL || 0) * 0.8 + (-ax * fy + ay * fx) * 0.2, -aLim, aLim);
+    const Y = tekerYukleri(rb, rb._aF, rb._aL); rb.havada = Y.havada;
+    const C = []; const NA = rb.axles.length;
+    for (let ai = 0; ai < NA; ai++) for (const [side, sy] of [['L', 1], ['R', -1]]) {
       const wxL = rb.axles[ai], wyL = sy * rb.track / 2, rx = c * wxL - n * wyL, ry = n * wxL + c * wyL;
-      const [pvx, pvy] = rb.pointVel(rx, ry); const vf = pvx * fx + pvy * fy; const { V, mode, duty } = rb.sideVoltage(side); const wr = vf / rb.wheelR;
-      let tau = mode === 'drive' ? k * ((V / M.vNom) * M.w0 - wr) : mode === 'brake' ? -k * wr * duty : 0;
-      if (rb.kusur) tau *= rb.kusur.tork[side];
-      if (mode === 'drive') rb._Iacc = (rb._Iacc || 0) + M.iStall * Math.min(1.2, Math.abs(tau) / M.tStall) * (duty ?? 1);
-      if (Math.abs(wr) > 0.05) tau -= M.tFric * Math.sign(wr); else if (Math.abs(tau) < M.tFric) tau = 0; else tau -= M.tFric * Math.sign(tau);
-      const fm = floorMu(this, s.x + rx, s.y + ry);
-      let F = tau / rb.wheelR, slip = false; const meff = 1 / rb.invMass(rx, ry, fx, fy);
-      // motorun yansıyan rotor ataleti: itişin bir kısmı rotoru hızlandırmaya gider (yavaşlarken de rotor robotu iter)
-      F *= meff / (meff + (M.jRefl || 0) / (rb.wheelR * rb.wheelR));
-      if (Math.abs(F) > rb.muS * fm * Nw) { F = Math.sign(F) * rb.muK * fm * Nw; slip = true; }
-      if (mode !== 'drive' && F * vf < 0 && Math.abs(F * dt) > Math.abs(vf) * meff) F = -vf * meff / dt;
-      rb.applyImp(rx, ry, F * fx * dt, F * fy * dt); (rb._Fw || (rb._Fw = {}))[side + ai] = F;
-      { const [qx, qy] = rb.pointVel(rx, ry); const v2 = qx * fx + qy * fy; const j = -Math.sign(v2) * Math.min(rb.crr * Nw * dt, Math.abs(v2) * meff); rb.applyImp(rx, ry, j * fx, j * fy); }
-      const rpm = slip ? ((V / M.vNom) * M.w0 - Math.abs(F) * rb.wheelR / k * Math.sign(F)) * 60 / (2 * Math.PI) : wr * 60 / (2 * Math.PI);
-      sV = V; sF += F; sSlip = sSlip || slip; sRpm += rpm / NA; sMode = mode;
-     }
-      const wi = rb.wheelInfo[side]; wi.V = sV; wi.F = sF; wi.slip = sSlip; wi.rpm = sRpm; wi.mode = sMode; wi.spin = (wi.spin || 0) + sRpm * 2 * Math.PI / 60 * dt;
+      C.push({ key: side + ai, side, ai, rx, ry, fx, fy, N: Y.N[side + ai], fm: floorMu(this, s.x + rx, s.y + ry) });
     }
+    const P = { vx: s.vx, vy: s.vy, w: s.w, m: rb.mass, I: rb.inertia }; lastikCoz(rb, P, C, dt); s.vx = P.vx; s.vy = P.vy; s.w = P.w;
+    for (const side of ['L', 'R']) { const cs = C.filter(q => q.side === side); const wi = rb.wheelInfo[side];
+      wi.V = cs[0].V; wi.F = cs.reduce((a, q) => a + q.t.F, 0); wi.slip = cs.some(q => q.t.kayma > 0.03); wi.rpm = cs.reduce((a, q) => a + q.t.w, 0) / cs.length * 60 / (2 * Math.PI); wi.mode = cs[0].mode; wi.spin = (wi.spin || 0) + wi.rpm * 2 * Math.PI / 60 * dt;
+      (rb._Fw || (rb._Fw = {})); for (const q of cs) rb._Fw[q.key] = q.t.F; }
+    const Nc = Math.max(0, rb.mass * g * (1 - rb.loadFrac) + (rb.caster ? rb.mass * rb._aF * Math.max(0.005, rb.comZ || 0.05) / Math.max(0.03, Math.abs(rb.wheelX - rb.caster.x)) * Math.sign(rb.wheelX - rb.caster.x) : 0));
     if (rb.caster && Nc > 0) { const rx = c * rb.caster.x - n * rb.caster.y, ry = n * rb.caster.x + c * rb.caster.y; const [qx, qy] = rb.pointVel(rx, ry); const sp = Math.hypot(qx, qy);
       if (rb.caster.tip === 'sarhos') {
         // döner (sarhoş) teker: tekerin yönü harekete geç döner; ters yöne geçerken robotu yana iter (gerçek robotlardaki "kuyruk sallama")
@@ -297,16 +351,7 @@ class Match {
         const ja = -Math.sign(vAlong) * Math.min(C.crr * Nc * dt, Math.abs(vAlong) / rb.invMass(rx, ry, hx, hy)); rb.applyImp(rx, ry, ja * hx, ja * hy);
       } else if (sp > 1e-6) { const ux = qx / sp, uy = qy / sp; const j = Math.min(rb.caster.crr * Nc * dt, sp / rb.invMass(rx, ry, ux, uy)); rb.applyImp(rx, ry, -j * ux, -j * uy); } }
     if (rb.calib && rb.calib.donus) s.w += calibYaw(rb, s.w, dt);
-    const acc = {}; // her temas için toplam yanal itki (sınır toplam itkiye uygulanır, tur başına değil)
-    for (let it = 0; it < 4; it++) for (let ai = 0; ai < NA; ai++) for (const sy of [1, -1]) {
-      const Nw = rb.mass * g * rb.loadFrac * rb.axleLoad[ai] / 2, ax = rb.axles[ai];
-      const rx = c * ax - n * sy * rb.track / 2, ry = n * ax + c * sy * rb.track / 2; const [pvx, pvy] = rb.pointVel(rx, ry); const vl = pvx * lx + pvy * ly;
-      // 4 tekerde dönerken tekerler yana kayar: kayma varsa kinetik sürtünme (muK), yoksa statik (muLat)
-      // sürtünme dairesi: teker ileri itişte tutunmanın bir kısmını kullanıyorsa yana tutunması o kadar azalır
-      const mu = (NA > 1 && Math.abs(vl) > 0.01 ? rb.muK : rb.muLat) * Nw * floorMu(this, s.x + rx, s.y + ry), Fl = (rb._Fw && rb._Fw[(sy > 0 ? 'L' : 'R') + ai]) || 0;
-      const lim = Math.sqrt(Math.max(0, mu * mu - Fl * Fl)) * dt;
-      const key = ai * 2 + (sy > 0 ? 0 : 1), a0 = acc[key] || 0, a1 = clamp(a0 - vl / rb.invMass(rx, ry, lx, ly), -lim, lim), j = a1 - a0; acc[key] = a1; rb.applyImp(rx, ry, j * lx, j * ly);
-    }
+    rb._vPrev = [s.vx, s.vy];
   }
   collideRobotWalls(rb) {
     const F = RULES.FIELD, s = rb.state, E = this.field; const push = [0, 0, 0, 0]; let hit = false;

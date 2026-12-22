@@ -10,8 +10,10 @@ for (const f of fs.readdirSync(path.join(__dirname, 'kod_ornekleri')).filter(f =
   const m = new SIM.Match({ profiles: { red: A } }); const e = m.compileAll(); ok(!e.length, f + ' derlenmedi: ' + JSON.stringify(e)); try { while (m.time < 0.5) m.step(m.dt); } catch (x) { ok(false, f + ' çalışırken: ' + x.message); }
   console.log(f, '→', m.robots[0].serial.length, 'satır seri çıktı'); }
 // 3) Fizik: düz gitme ve dönme makul aralıkta mı?
-for (const p of P) { const a = SIM.measureMotion(p, SIM.Match, { tip: 'duz', pwm: 200, sure: 1 }), b = SIM.measureMotion(p, SIM.Match, { tip: 'don', pwm: 170, sure: 1 });
-  console.log(`${p.ad}: 1 sn PWM200 → ${a.ileri_cm.toFixed(1)} cm, 1 sn dönüş PWM170 → ${b.aci_der.toFixed(0)}°`); ok(a.ileri_cm > 10 && a.ileri_cm < 150, 'düz gitme garip'); ok(b.aci_der > 5, 'dönmüyor'); }
+for (const p of P) { const a = SIM.measureMotion(p, SIM.Match, { tip: 'duz', pwm: 200, sure: 1 }), b0 = SIM.measureMotion(p, SIM.Match, { tip: 'don', pwm: 170, sure: 1 });
+  /* V4.12: zayıf 4 tekerliler L298N (hızlı sönüm) ile 170'te yerinde dönemeyebilir (gerçekte de öyle); o zaman 235 denenir */
+  const b = b0.aci_der > 5 ? b0 : SIM.measureMotion(p, SIM.Match, { tip: 'don', pwm: 235, sure: 1 });
+  console.log(`${p.ad}: 1 sn PWM200 → ${a.ileri_cm.toFixed(1)} cm, 1 sn dönüş PWM170 → ${b0.aci_der.toFixed(0)}°${b === b0 ? '' : ` (PWM235 → ${b.aci_der.toFixed(0)}°)`}`); ok(a.ileri_cm > 10 && a.ileri_cm < 150, 'düz gitme garip'); ok(b.aci_der > 5, 'dönmüyor'); }
 // 4) Tam maç (2B) ve tekrarlanabilirlik
 const run = () => { const m = new SIM.Match({ profiles: { red: P[0], blue: P[2] }, saha: { tohum: 42 } }); m.compileAll(); while (!m.isOver()) m.step(m.dt); return JSON.stringify(m.result().sc); };
 const r1 = run(), r2 = run(); console.log('maç sonucu', r1); ok(r1 === r2, 'aynı tohumla iki maç farklı sonuç verdi');
@@ -211,4 +213,15 @@ for (const id of ['kirmizi4', 'yesil_buldozer', 'mavi_huni', 'siyah_kutu', 'ahsa
   /* perspektif: yamuk görünen 50x50 cm kare → köşeler doğru cm'ye gitmeli; uzak kenar küçük göründüğü için resmin ortası yakın tarafa düşer (y = 18,75) */
   const f = SIM.olcekKur({ tip: 'dort', noktalar: [[100, 50], [220, 50], [260, 170], [60, 170]], en_cm: 50, boy_cm: 50 }); const m = f(160, 110), k1 = f(260, 170);
   ok(Math.abs(k1[0] - 50) < 1e-6 && Math.abs(k1[1]) < 1e-6 && Math.abs(m[0] - 25) < 0.01 && Math.abs(m[1] - 18.75) < 0.01, 'perspektif düzeltmesi yanlış'); }
+// 15) V4.12 ortak lastik modeli: sürtünme dairesi, patinaj, yük aktarımı, sürücü sönüm modu
+{ const PA = P.find(q => q.id === "eski2025"), P0 = PA; const m = new SIM.Match({ profiles: { red: JSON.parse(JSON.stringify(PA)) }, saha: { tohum: 1, ozel: [] }, startPoses: { red: { x: 1.25, y: 1.25, th: 0 } }, kural: '2025', gercek: { motor_farki: 0, pil: 100, kusur: false } });
+  const rb = m.robots[0]; rb.runPrograms = () => { }; let u = { L: 255, R: 255 }; rb.sideVoltage = (sd) => ({ V: Math.sign(u[sd]) * Math.abs(u[sd]) / 255 * rb.driver.vBat, mode: 'drive', duty: Math.abs(u[sd]) / 255, sonum: 'yavas' });
+  let fmax = 0, kaydi = false; for (let i = 0; i < 400; i++) { m.step(m.dt); for (const k in rb._tek) { const t = rb._tek[k]; fmax = Math.max(fmax, Math.hypot(t.F, t.Fl) / Math.max(1e-6, t.N)); if (t.kayma > 0.03) kaydi = true; } }
+  console.log(`Lastik: tam gazda en büyük F/N = ${fmax.toFixed(2)} (μs = ${rb.muS}), patinaj: ${kaydi ? 'var' : 'yok'}, arka/ön yük: ${(rb._tek.L1.N / rb._tek.L0.N).toFixed(2)}`);
+  ok(fmax <= rb.muS * 1.001, 'lastik kuvveti sürtünme dairesini aştı'); ok(rb._tek.L1.N > rb._tek.L0.N || rb._aF < 0.05, 'ileri ivmede arka tekere yük binmedi');
+  const Y = SIM.tekerYukleri(rb, 0, 30); ok(Y.havada, 'çok büyük yanal ivmede teker havalanması algılanmadı');
+  /* aynı PWM'de L298N (hızlı sönüm) BTS7960'a (yavaş sönüm) göre kalkışta daha az tork verir ama boşta tam gerilim hızına doğru çıkar */
+  const kalkis = (sonum, adim) => { const mm = new SIM.Match({ profiles: { red: JSON.parse(JSON.stringify(PA)) }, saha: { tohum: 1, ozel: [] }, startPoses: { red: { x: 1.25, y: 1.25, th: 0 } }, kural: '2025', gercek: { motor_farki: 0, pil: 100, kusur: false } });
+    const r = mm.robots[0]; r.runPrograms = () => { }; r.sideVoltage = () => ({ V: 0.35 * r.driver.vBat, mode: 'drive', duty: 0.35, sonum }); for (let i = 0; i < adim; i++) mm.step(mm.dt); return Math.hypot(r.state.x - 1.25, r.state.y - 1.25) * 100; };
+  const hz = kalkis('hizli', 40), yv = kalkis('yavas', 40), hz2 = kalkis('hizli', 1000), yv2 = kalkis('yavas', 1000); console.log(`PWM %35: 40 ms'de yavaş/hızlı sönüm ${yv.toFixed(2)}/${hz.toFixed(2)} cm, 1 sn'de ${yv2.toFixed(1)}/${hz2.toFixed(1)} cm`); ok(hz < yv && hz2 > yv2, 'sürücü sönüm modu beklenen kalkış/son hız farkını vermedi'); }
 console.log(hata ? `\n${hata} TEST BAŞARISIZ` : '\nTÜM TESTLER GEÇTİ'); process.exit(hata ? 1 : 0);
