@@ -14,8 +14,8 @@ function videoOlcumAc(p, kartaAktar) {
   const fps = () => 30; const MAXW = 800;
 
   const kareCiz = (ekstra, cizili) => { if (!video.videoWidth) return; if (!cizili) { if (sonKare) g.putImageData(sonKare, 0, 0); else g.drawImage(video, 0, 0, cv.width, cv.height); } if (ekstra) ekstra(g);
-    g.lineWidth = 3; for (const [x, y] of olcek.noktalar) { g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); g.strokeStyle = '#e67e00'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); }
-    if (olcek.noktalar.length > 1) { g.strokeStyle = '#e67e00'; g.setLineDash([6, 4]); g.beginPath(); olcek.noktalar.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (olcek.tip === 'dort' && olcek.noktalar.length === 4) g.closePath(); g.stroke(); g.setLineDash([]); }
+    g.lineWidth = 3; for (const [x, y] of olcek.noktalar) { g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); g.strokeStyle = '#ff6f5e'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); }
+    if (olcek.noktalar.length > 1) { g.strokeStyle = '#ff6f5e'; g.setLineDash([6, 4]); g.beginPath(); olcek.noktalar.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (olcek.tip === 'dort' && olcek.noktalar.length === 4) g.closePath(); g.stroke(); g.setLineDash([]); }
     if (isaretler.length > 1) { g.strokeStyle = '#22c55e'; g.lineWidth = 2; g.beginPath(); isaretler.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } };
   /* kareye git: her istek kendi 'seeked' olayını bekler (eski isteğin geç gelen olayı yenisini erken bitirmesin), sonra karenin gerçekten çizilmesini bekler; zaman aşımında false döner ve o kare ölçüme alınmaz */
   let gitNo = 0; const git = (t) => new Promise((res) => { const no = ++gitNo; let bitti = false; let z = null;
@@ -128,14 +128,14 @@ function videoOlcumAc(p, kartaAktar) {
     const seriler = simEgri && simEgri.tip === A.tip ? simEgri.seriler : []; const tum = ger.concat(...seriler.map(s => s.noktalar)).filter(q => Number.isFinite(q[0]) && Number.isFinite(q[1]));
     const tMax = Math.max(0.5, ...tum.map(q => q[0])), vMax = Math.max(1, ...tum.map(q => q[1])) * 1.1; const sol = 40, alt = 26, ust = 40;
     const X = (t) => (sol + (W - sol - 10) * t / tMax).toFixed(1), Y = (v) => (H - alt - (H - alt - ust) * v / vMax).toFixed(1);
-    const parca = [`<rect width="${W}" height="${H}" fill="#fff"/>`];
-    for (let i = 0; i <= 4; i++) { const v = vMax * i / 4; parca.push(`<line x1="${sol}" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e5e7eb"/><text x="${sol - 6}" y="${+Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`); }
+    const parca = [`<rect width="${W}" height="${H}" style="fill:var(--kod-zemin)"/>`];
+    for (let i = 0; i <= 4; i++) { const v = vMax * i / 4; parca.push(`<line x1="${sol}" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--cizgi)"/><text x="${sol - 6}" y="${+Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`); }
     for (let i = 0; i <= 5; i++) { const t = tMax * i / 5; parca.push(`<text x="${X(t)}" y="${H - 10}" text-anchor="${i === 5 ? 'end' : 'middle'}">${t.toFixed(1).replace('.', ',')} sn</text>`); }
     parca.push(`<text x="4" y="${ust - 10}">${tipD ? 'derece' : 'cm'}</text>`);
-    const yol = (pts, renk, kalin, kesik) => pts.length ? `<polyline fill="none" stroke="${renk}" stroke-width="${kalin}"${kesik ? ' stroke-dasharray="6 4"' : ''} stroke-linejoin="round" points="${pts.filter(q => Number.isFinite(q[1])).map(([t, v]) => X(t) + ',' + Y(v)).join(' ')}"/>` : '';
-    const renk = { '2B': '#e67e00', '3B': '#2563eb' }; parca.push(yol(ger, '#111827', 2.5)); for (const s of seriler) parca.push(yol(s.noktalar, renk[s.ad] || '#16a34a', 2, true));
-    let lx = sol + 4; for (const [ad, r] of [['Gerçek (video)', '#111827']].concat(seriler.map(s => [`Sim. ${s.ad}`, renk[s.ad] || '#16a34a']))) { parca.push(`<rect x="${lx}" y="8" width="16" height="4" fill="${r}"/><text x="${lx + 20}" y="14">${ad}</text>`); lx += ad.length * 6.4 + 34; }
-    iz.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="system-ui,sans-serif" font-size="12" fill="#4b5563">${parca.join('')}</svg>`;
+    const yol = (pts, renk, kalin, kesik) => pts.length ? `<polyline fill="none" style="stroke:${renk}" stroke-width="${kalin}"${kesik ? ' stroke-dasharray="6 4"' : ''} stroke-linejoin="round" points="${pts.filter(q => Number.isFinite(q[1])).map(([t, v]) => X(t) + ',' + Y(v)).join(' ')}"/>` : '';
+    const renk = { '2B': 'var(--mercan)', '3B': '#5b8cff' }; parca.push(yol(ger, 'var(--metin)', 2.5)); for (const s of seriler) parca.push(yol(s.noktalar, renk[s.ad] || 'var(--tamam)', 2, true));
+    let lx = sol + 4; for (const [ad, r] of [['Gerçek (video)', 'var(--metin)']].concat(seriler.map(s => [`Sim. ${s.ad}`, renk[s.ad] || 'var(--tamam)']))) { parca.push(`<rect x="${lx}" y="8" width="16" height="4" style="fill:${r}"/><text x="${lx + 20}" y="14">${ad}</text>`); lx += ad.length * 6.4 + 34; }
+    iz.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="system-ui,sans-serif" font-size="12" style="fill:var(--soluk);font-family:var(--yazi)">${parca.join('')}</svg>`;
   }
 
   async function izle() {
