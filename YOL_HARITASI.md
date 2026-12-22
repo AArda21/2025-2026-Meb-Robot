@@ -59,7 +59,7 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 | 0.3.7 | "Robotunu tanıt" sihirbazında gövde yüksekliği "0.300000" görünüyor (yanlış parça + yuvarlama yok) | Claude | ✅ V4.10 |
 | 0.3.8 | İki robot da kırmızı olunca 3B'de hangisinin hangi takım olduğu anlaşılmıyor → robotların üstünde K/M rozeti | Claude | ✅ V4.10 |
 | 0.3.9 | Sekme simgesi (favicon) yok, her açılışta 404 | Claude | ✅ V4.10 |
-| 0.3.10 | Kod editöründe renklendirme ve hata satırı vurgusu yok | — | ⬜ |
+| 0.3.10 | Kod editöründe renklendirme ve hata satırı vurgusu yok | Claude | ✅ V4.12 |
 | 0.3.11 | Telefonda 3B akıcılığı (ayrıntılı model 200 parça) ölçülmedi; düşük grafikte sadeleştirme | — | ⬜ |
 
 ### 0.4 Fizik (bilinen yaklaşıklıklar)
@@ -68,7 +68,7 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 |---|---|---|---|
 | 0.4.1 | Tek yönlü kapakçıklar sadece görüntü: robot geri gidince yumurta çıkıyor (gerçekte çıkmaz) | Claude | ✅ V4.10 |
 | 0.4.2 | Ayıklayıcı yumurtayı bölmeye "ışınlıyor"; tokatın çarpması, sekmesi ve takılması yok | — | ⬜ |
-| 0.4.3 | 4 tekerli dönüşte 2B ile 3B farkı (Antalya PWM 100'de 63° ↔ 50°) | — | ⬜ |
+| 0.4.3 | 4 tekerli dönüşte 2B ile 3B farkı (Antalya PWM 100'de 63° ↔ 50°) | Claude | ✅ V4.12 |
 | 0.4.4 | Zayıf motorlu 4 tekerliler (TT, N20) kauçukla yerinde hiç dönemiyor: yanal sürtünme ve redüktör sürtünmesi ölçülmemiş | — | ⏸ video |
 
 ---

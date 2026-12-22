@@ -27,7 +27,7 @@ Kodu: `kaynak/ornek_kodlar/antalya_mega.ino` ve `antalya_nano.ino`. Mega kodunda
 - Depo: `AArda21/2025-2026-Meb-Robot`
 - **`main` dalına DOKUNMA** (takımın robot kodları orada).
 - Simülatör: **`simulator`** dalı. Derlenmiş APK/EXE: `apk-dosyalari` dalı (GitHub Actions yazar). Test çıktıları: `test-sonuclari` dalı.
-- Sürüm adı: **"MEB Robot V4.x"** (şu an V4.11.0). Sürüm numarası `package.json`, `capacitor.config.json` (appName) ve `kaynak/template3.html` içindeki başlıkta.
+- Sürüm adı: **"MEB Robot V4.x"** (şu an V4.12.0). Sürüm numarası `package.json`, `capacitor.config.json` (appName) ve `kaynak/template3.html` içindeki başlıkta.
 
 ```
 www/index.html          ← UYGULAMANIN KENDİSİ (üretilen dosya, elle düzenleme; kaynak/'tan üretilir)
@@ -82,7 +82,7 @@ Tek sayfalık uygulama; derlenince her şey `www/index.html` içine gömülür (
 - **Pin anahtarı**: `kartIndex*100 + pin`; profilde pinler `"mega:22"` gibi yazılır.
 - **Sanal zaman**: her kart kendi zamanında koşar; fizik adımı 2B'de 1 ms, 3B'de 2 ms.
 - **2B ve 3B aynı sonucu vermeli.** Bir fizik değişikliği yaparsan ikisinde de yap ve `measureMotion` ile karşılaştır
-  (şu an düz gitme ±%5; 2 tekerlide dönüş ±%15; 4 tekerlide 3B belirgin daha zor dönüyor, örn. 45° ↔ 30° — iyileştirilmeli).
+  (V4.12'den beri ikisi aynı lastik çözücüsünü kullanır: düz gitme ±%3, dönüş ±%10–15; `node test/karsilastir_2b3b.mjs .` ile ölç).
 - **Tekrarlanabilirlik**: tüm gürültü `RNG` (maç tohumundan) gelir; `Math.random` kullanma.
 
 ## 5. Bilinen tuzaklar (zor yoldan öğrenildi)
@@ -187,3 +187,13 @@ Yeni profil alanları (genel, her robot kullanabilir):
 - **TCS3200**: sinyal = 0,25 (sızıntı) + 0,75·ρ·yükseklik kazancı; kazanç 1,2 cm'ye kadar 1, sonra 1/(1+((h−1,2)/1,2)²) (`tcs_ref_cm`). Aşağı bakanda h = sensör yüksekliği (yumurta üstünde EGG_H düşülür), ileri bakanda ışın uzaklığı. `gercek.ortam_isik` sinyale ortam ışığı ekler (100 Hz titreşimli, yüzeye çok yakınken modül gölgeler). S0/S1 (%0/2/20/100) ve S2/S3 gerçekten etkili. Profil kalibrasyonu varsa o kullanılır (değişmedi). Varsayılan ortam ışığı 0 → 1,2 cm altında eski değerlerle aynı.
 - **TCRT5000**: ışık lekesi (sensör yüksekliğinin %30'u yarıçap) merkez ağırlıklı 5 noktada okunur; renk sınırında karışım verir.
 - Varsayımlar (ölçülmedi, robot gelince doğrula): IR yansıtma oranları, HC-SR04 yumurta menzili (0,9 m) ve aynasal eşik, MZ80 huzmesi ±4° ve %12 histerezis, TCS yükseklik eğrisi. Test: `hizli_test.js` 14. bölüm.
+
+## V4.12 ortak lastik + motor çözücüsü (`core_sim.js` → `lastikCoz`, `tekerYukleri`)
+
+- Her tekerin kendi mil hızı `rb._tek[key].w` var (key = 'L0', 'R1' …). Temasta kayma hızı vektörü s = (ileri hız − w·r, yanal hız); tek örtük PGS çözümü (8 tur) kaymayı sıfırlamaya çalışır. Gereken itki sürtünme dairesini (μs·N) aşarsa teker kayar: kuvvet **kayma hızının tam tersi yönünde** μk(|s|)·N (Stribeck, `LASTIK.vStribeck` 3 cm/s). Birikmiş itkinin yönünü kullanmak 4 tekerlide dönüşü yarıya düşürüyordu (hafif teker mili ileri kaymayı "ucuza" sıfırlıyor, bütçeyi yana harcıyordu).
+- Motor örtük: w ← (J·w + dt·kd·w_hedef)/(J + dt·kd); J = yansıyan rotor ataleti. Redüktör sürtünmesi + yuvarlanma direnci mil üzerinde Coulomb tork.
+- Sürücü: `DRIVERS[].d0 + rd·I` akıma bağlı düşüm (`rb.surucuDusum(side)`, akım `rb._Iyan`), `sonum`: 'hizli' (L298N/L293D EN-PWM, tek girişe PWM + diğeri LOW) → tork f(d)·k·(tam gerilim devri − w), f(d) = d − a(1−e^(−d/a))(1−d), a = `LASTIK.tauOran` (L/R ÷ PWM periyodu ≈ 0,15). 'yavas' (BTS7960, TB6612): klasik d·V. Sonuç: L298N'li robot düşük PWM'de zor kalkar, boşta daha hızlı gider.
+- Yük: duruş dağılımı + süzülmüş ivmeden yük aktarımı (h = `comZ`); bir teker yükü 0'a inerse `rb.havada`.
+- 3B: Rapier teker küresi **sürtünmesiz** (sadece taşır), yük 2B ile aynı modelden; Rapier'den yalnız teker–zemin teması (havalanma) okunur. Lastik itkileri şasiye temas noktasında `applyImpulseAtPoint`. Şasi z-ataleti `rb.inertia`'ya eşitlenir (düzlemsel vekil aynı ataleti kullanıyor). Rapier 0.12'nin bildirdiği temas itkisi toplamı ağırlığın ~yarısı çıkıyor ve 4 tekerli katı şasiyi çapraz tekerlere keyfi yüklüyor — bu yüzden yük için kullanılmadı.
+- Sarı TT kitinde (4 TT + L298N) dönüş PWM'i 235'e çıkarıldı (170'te yerinde dönemiyor).
+- Test: `hizli_test.js` 15. bölüm; 2B↔3B: `test/karsilastir_2b3b.mjs`. Ajan tanımları: `.claude/agents/fizik-dogrulayici.md`, `arayuz-denetci.md`.
