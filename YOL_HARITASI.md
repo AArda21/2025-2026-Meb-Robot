@@ -85,6 +85,19 @@ Depodaki Antalya Mega kodu test modunda kalmıştı: `loop()` sadece `olcum()` �
 | 1.6 | TCS3200: kırmızı, mavi, yeşil yumurta ve boş için `olcum()` değerleri (yarışma salonu ışığında) | Takım | ⏸ |
 | 1.7 | Yumurta toplama videosu: kapakçıklar, huni ve ayıklayıcı gerçekte nasıl davranıyor (0.4.1 ve 0.4.2 doğrulaması) | Takım + Claude | ⏸ video |
 
+**23 Aralık çekim listesi (V4.12 lastik modelini oturtmak için, her biri ayrı klip, robot başta durur):**
+
+| # | Deneme | Kod | Neyi oturtur |
+|---|---|---|---|
+| 1 | Düz gidiş, 2 sn, PWM 100 / 150 / 200 / 255 | `ileri(pwm)` | motor devri ve torku, rotor ataleti (kalkış eğrisi), PWM–hız ilişkisi |
+| 2 | Yerinde dönüş, 2 sn, PWM 120 / 170 / 255 | `sol(pwm)` | yanal kinetik sürtünme (μk), 4 tekerin yana sürtmesi |
+| 3 | Duvara burnu dayalı, tam gaz, 2 sn | `ileri(255)` | tekerler patinaj yapıyor mu → statik sürtünme (μs); patinaj yoksa motor torku sınırda |
+| 4 | Tam hızdan fren, ve ayrıca motoru serbest bırakma | `dur()` (fren) / pinleri LOW | fren ve boşta kayma mesafesi (yavaş sönüm, sürtünme) |
+| 5 | Düz giderken bir yumurtayı itip içeri alma (3 kez) | oyun kodu | kapakçık, huni ve yumurta sürtünmesi |
+| 6 | Multimetre: pil gerilimi duruşta ve tam gazda | — | pil iç direnci, 4S2P mi |
+
+Her klipten sonra uygulamada **Robotlar → Mekanik → Video ile hareket karşılaştırması → Videodan otomatik ölç**; 1 ve 2'den sonra "Ayarları buna göre oturt".
+
 **Video çekim rehberi:**
 - Telefon deneme alanının tam üstünde ve sabit dursun (sehpa, merdiven ya da sopaya bantlanmış). Sadece deneme alanını (1–1,5 m) görsün: tüm sahayı çekerseniz şerit birkaç piksel kalır.
 - Tepeden çekemiyorsanız açılı çekin ama zemine **50 × 50 cm bir kare** bantlayın: araç dört köşeden perspektifi düzeltir. Tepeden çekimde **50 cm arayla iki bant** yeter.
