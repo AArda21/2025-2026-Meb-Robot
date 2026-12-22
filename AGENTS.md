@@ -178,3 +178,10 @@ Yeni profil alanları (genel, her robot kullanabilir):
 - Tuzaklar: `video.currentTime` ile atlamada eski isteğin geç gelen `seeked` olayı yeni isteği erken bitiriyordu → her istek numaralı. Tarayıcı bazen kareyi boş (saydam) veriyor → `kareAl` boşsa yeniden dener, olmazsa kare atlanır. Kareye tam sınırdan değil ortasından gidilir. Grafik tuval değil SVG (başsız Chrome'da tuval sonradan siliniyordu). `dialog.append(null)` ekrana "null" yazar; `h()` null'ı atlar ama yerleşik `append` atlamaz.
 - `autoCalibrate` artık `real.hiz_carpani` alır (sadece dönüş videosu oturtulurken önceki hız çarpanı korunur).
 - Test: `hizli_test.js` 13. bölüm (yapay karelerde 80 cm / 40 cm/s / 90°, boşluk, perspektif). Tarayıcıda uçtan uca deneme yapay MP4 ile yapıldı (düz 89,8/90 cm, 40,1/40 cm/s; dönüş 90/90°).
+
+## V4.12 3B görüntü (view3d.js)
+
+- Çizim çağrısı ~550 → ~65 (Antalya ↔ kırmızı4): statik robot parçaları ve kablolar malzeme türüne göre `mergeGeos()` ile tek geometride (köşe rengi), malzemeler `M()` önbelleğinden paylaşılır, yumurtalar tür başına `InstancedMesh`, teker lastik+diş / jant+kol tek geometri. Servo kolları (`servoPin`+`pivot`) ayrı mesh kalır (her kare döner). Yeni bir parça türü eklerken bu ayrıma uy.
+- Işık/ortam: PMREM ile prosedürel salon (tavan panelleri, lacivert tribün, mercan şerit; CDN/RoomEnvironment yok), hemisphere + eğik güneş (PCFSoft 2048) + dolgu + arka ışık, ACES. Güneş tam tepede olursa üstten kamerada parlama renkleri soldurur; bu yüzden eğik.
+- Düşük grafik: gölge haritası ve LED nokta ışığı kapalı, yerine robot/yumurta altında yumuşak leke gölge (alphaMap yeşil kanalı okur → doku siyah zemine gri tonlu çizilmeli, saydam değil).
+- Kamera: kipler arası yumuşak geçiş (`cam.goal`, dokunma/tekerlek iptal eder), `fitDist()` sahayı en/boy oranına göre sığdırır (telefonda kesilmez), takip kare hızından bağımsız. İz: zemine yapışık solan şerit (`updateTrail`). `view3d.stats()` çizim sayısı/bellek verir.
