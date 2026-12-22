@@ -224,4 +224,50 @@ for (const id of ['kirmizi4', 'yesil_buldozer', 'mavi_huni', 'siyah_kutu', 'ahsa
   const kalkis = (sonum, adim) => { const mm = new SIM.Match({ profiles: { red: JSON.parse(JSON.stringify(PA)) }, saha: { tohum: 1, ozel: [] }, startPoses: { red: { x: 1.25, y: 1.25, th: 0 } }, kural: '2025', gercek: { motor_farki: 0, pil: 100, kusur: false } });
     const r = mm.robots[0]; r.runPrograms = () => { }; r.sideVoltage = () => ({ V: 0.35 * r.driver.vBat, mode: 'drive', duty: 0.35, sonum }); for (let i = 0; i < adim; i++) mm.step(mm.dt); return Math.hypot(r.state.x - 1.25, r.state.y - 1.25) * 100; };
   const hz = kalkis('hizli', 40), yv = kalkis('yavas', 40), hz2 = kalkis('hizli', 1000), yv2 = kalkis('yavas', 1000); console.log(`PWM %35: 40 ms'de yavaş/hızlı sönüm ${yv.toFixed(2)}/${hz.toFixed(2)} cm, 1 sn'de ${yv2.toFixed(1)}/${hz2.toFixed(1)} cm`); ok(hz < yv && hz2 > yv2, 'sürücü sönüm modu beklenen kalkış/son hız farkını vermedi'); }
+// 14) Sensör fiziği (V4.12): HC-SR04 konisi/geliş açısı/yükseklik, MZ80 yansıtma ve histerezis, TCS3200 renk/uzaklık/S0-S3, karışma
+{ const S = SIM.Sensors, F = SIM.RULES.FIELD, D = Math.PI / 180;
+  const sahne = (eggs = [], robots = [], opts = {}) => ({ eggs, robots, time: 0, zoneOf: () => null, opts });
+  const rob = (x, y, a, z, duty = {}) => ({ sensorWorld: () => ({ x, y, a, z }), duty: (k) => duty[k] || 0 });
+  const kutu = (x, y, renk, th = 0, hx = 0.1, hy = 0.1) => ({ state: { x, y }, radius: 0.3, cachedParts: () => [{ p: { hx, hy, z0: 0, z1: 0.1, color: renk }, wx: x, wy: y, c: Math.cos(th), s: Math.sin(th) }] });
+  const us = { type: 'HC-SR04' }; const usDuvar = (deg) => S.ultrasonic(sahne(), rob(1.25, F - 0.3, Math.PI / 2 - deg * D, 0.06), us);
+  const d0 = usDuvar(0), d30 = usDuvar(30), d60 = usDuvar(60);
+  ok(d0 != null && Math.abs(d0 - 0.30) < 0.003, 'HC-SR04 duvara dik 30 cm: ' + d0);
+  ok(d30 != null && d30 > 0.29 && d30 < 0.36, 'HC-SR04 duvara 30° (yankı dönmeli): ' + d30);
+  ok(d60 == null, 'HC-SR04 duvara 60° yankı vermemeli (aynasal yansıma): ' + d60);
+  ok(S.ultrasonic(sahne(), rob(F - 0.3, F - 0.3, Math.PI / 4, 0.06), us) != null, 'HC-SR04 saha köşesi (köşe yansıtıcı) yankı vermeli');
+  const yum = (x) => [{ x, y: 1, kind: 'red' }];
+  ok(Math.abs(S.ultrasonic(sahne(yum(1.15)), rob(1, 1, 0, 0.01), us) - 0.13) < 0.003, 'HC-SR04 alçakta önündeki yumurtayı görmeli');
+  ok(S.ultrasonic(sahne(yum(1.15)), rob(1, 1, 0, 0.065), us) > 1, 'HC-SR04 6,5 cm yüksekte 15 cm önündeki yumurtanın üstünden geçmeli');
+  const uzak = S.ultrasonic(sahne(yum(1.5)), rob(1, 1, 0, 0.065), us); ok(uzak != null && Math.abs(uzak - 0.48) < 0.01, 'HC-SR04 50 cm ötedeki yumurtayı huzmenin alt kenarıyla görmeli: ' + uzak);
+  ok(S.ultrasonic(sahne([], [kutu(1.4, 1, '#222222')]), rob(1, 1, 0, 0.05), us) - 0.3 < 0.003, 'HC-SR04 robotu görmeli');
+  /* karışma: karşıdaki sensör 1 ms önce bize doğru ses gönderdi → kendi yankımızdan önce gelir, kısa okunur */
+  const mk = sahne(); mk.time = 0.010; mk._usPing = [{ s: {}, x: 1.6, y: 1, a: Math.PI, t: 0.009 }];
+  const kar = S.ultrasonic(mk, rob(1, 1, 0, 0.06), us, true); ok(kar != null && kar < 0.5, 'HC-SR04 karşıdaki sensörün sesi karışmadı: ' + kar);
+  const irMax = (mk, z = 0.02, R = 0.2) => { let b = 0; for (let d = 0.005; d < 0.35; d += 0.0025) { const m = mk(d); if (S._ir(m, m._r || rob(1, 1, 0, z), { range: R })) b = d; } return b; };
+  const beyaz = irMax(d => sahne([], [kutu(1 + d + 0.1, 1, '#ffffff')])), siyah = irMax(d => sahne([], [kutu(1 + d + 0.1, 1, '#151515')]));
+  const duvar = irMax(d => Object.assign(sahne(), { _r: rob(F - d, 1, 0, 0.03) })), egik = irMax(d => sahne([], [kutu(1 + d + 0.005 / Math.cos(60 * D), 1, '#ffffff', 60 * D, 0.005, 0.25)]));
+  const kirmizi = irMax(d => sahne(yum(1 + d + 0.02)), 0.01), mavi = irMax(d => sahne([{ x: 1, y: 1, kind: 'blue' }].map(e => (e.x = 1 + d + 0.02, e))), 0.01);
+  console.log(`Sensör: HC-SR04 duvar 0°/30°/60° → ${(d0 * 100).toFixed(1)} / ${(d30 * 100).toFixed(1)} / ${d60 == null ? 'yankı yok' : (d60 * 100).toFixed(1)} cm; MZ80 (20 cm) beyaz duvar ${(duvar * 100).toFixed(1)}, beyaz kutu ${(beyaz * 100).toFixed(1)}, 60° eğik ${(egik * 100).toFixed(1)}, siyah ${(siyah * 100).toFixed(1)}, kırmızı yumurta ${(kirmizi * 100).toFixed(1)}, mavi ${(mavi * 100).toFixed(1)} cm`);
+  ok(Math.abs(duvar - 0.2) < 0.012 && Math.abs(beyaz - 0.2) < 0.012, 'MZ80 beyaz yüzeyde ayarlanan menzili görmeli');
+  ok(siyah < beyaz * 0.5, 'MZ80 siyah yüzeyde menzil beyazdan belirgin kısa olmalı'); ok(egik < beyaz * 0.9 && egik > beyaz * 0.6, 'MZ80 eğik yüzeyde menzil kısalmalı');
+  ok(kirmizi > mavi && kirmizi < beyaz, 'MZ80 yumurta renk sırası yanlış');
+  { const s = { range: 0.2 }, m = sahne([], [kutu(1.29, 1, '#ffffff')]); const at = (x) => { m.robots[0] = kutu(x, 1, '#ffffff'); return S._ir(m, rob(1, 1, 0, 0.02), s); };
+    const a1 = at(1.29), a2 = at(1.315), a3 = at(1.36); ok(a1 && a2 && !a3, `MZ80 histerezis: ${a1} ${a2} ${a3} (algıladıktan sonra eşiğin biraz ötesinde de tutmalı)`); }
+  /* TCS3200 */
+  const tcs = { s0: 1, s1: 2, s2: 3, s3: 4, out: 5, bakis: 'ileri', range: 0.025 }; const oku = (m, duty, z = 0.01) => S.tcsPeriod(m, rob(1, 1, 0, z, duty), tcs);
+  const kanal = (m) => ({ R: oku(m, { 1: 1 }), B: oku(m, { 1: 1, 4: 1 }), G: oku(m, { 1: 1, 3: 1, 4: 1 }), C: oku(m, { 1: 1, 3: 1 }) });
+  const kr = kanal(sahne(yum(1.025))), mv = kanal(sahne([{ x: 1.025, y: 1, kind: 'blue' }])), ys = kanal(sahne([{ x: 1.025, y: 1, kind: 'green' }]));
+  ok(kr.R < kr.G && kr.R < kr.B, 'TCS3200 kırmızı yumurtada kırmızı periyodu en kısa olmalı'); ok(mv.B < mv.R && mv.B < mv.G, 'TCS3200 mavi yumurtada mavi en kısa olmalı'); ok(ys.G < ys.R && ys.G < ys.B, 'TCS3200 yeşilde yeşil en kısa olmalı');
+  const yakin = oku(sahne(yum(1.025)), { 1: 1 }), uzakR = oku(sahne(yum(1.04)), { 1: 1 }); ok(uzakR > yakin * 1.15, `TCS3200 yüzey uzaklaşınca sinyal düşmeli (periyot uzamalı): ${yakin.toFixed(0)} → ${uzakR.toFixed(0)} µs`);
+  const p20 = oku(sahne(yum(1.025)), { 1: 1 }), p100 = oku(sahne(yum(1.025)), { 1: 1, 2: 1 }), p2 = oku(sahne(yum(1.025)), { 2: 1 });
+  ok(p100 < p20 / 4 && p2 > p20 * 8 && oku(sahne(yum(1.025)), {}) == null, `TCS3200 S0/S1 ölçekleme etkisiz: %2 ${p2 | 0}, %20 ${p20 | 0}, %100 ${p100 | 0} µs`);
+  const tA = { s2: 3, s3: 4, out: 5, bakis: 'asagi', olcek: 20 }; const zA = (z, opts) => S.tcsPeriod(Object.assign(sahne(), { opts }), rob(1, 1, 0, z), tA);
+  ok(zA(0.035) > zA(0.012) * 1.5, 'TCS3200 aşağı bakan sensör yükselince sinyal düşmeli');
+  ok(zA(0.012, { gercek: { ortam_isik: 1 } }) < zA(0.012) * 0.97, 'TCS3200 ortam ışığı sinyali artırmalı');
+  const kal = Object.assign({}, tcs, { kalibrasyon: { kirmizi: [30, 90, 80, 20] } }); ok(Math.abs(S.tcsPeriod(sahne(yum(1.04)), rob(1, 1, 0, 0.01, { 1: 1 }), kal) - 30) < 1, 'TCS3200 kalibrasyon değeri öncelikli olmalı');
+  console.log(`Sensör: TCS3200 kırmızı yumurta R/G/B = ${kr.R.toFixed(0)}/${kr.G.toFixed(0)}/${kr.B.toFixed(0)} µs, 2 cm uzakta R ${uzakR.toFixed(0)} µs; S0/S1 %2/%20/%100 → ${p2.toFixed(0)}/${p20.toFixed(0)}/${p100.toFixed(0)} µs`);
+  /* TCRT5000 renk sınırında karışım okur */
+  const zm = { eggs: [], zoneOf: (x) => x < 1 ? 'red' : null }; const t = (x) => S.tcrt(zm, rob(x, 1, 0, 0.01), {});
+  const tb = t(1.01), ts = t(1.0), tk = t(0.99); ok(tk > ts && ts > tb, `TCRT5000 sınırda karışım yok: ${tk} ${ts} ${tb}`);
+}
 console.log(hata ? `\n${hata} TEST BAŞARISIZ` : '\nTÜM TESTLER GEÇTİ'); process.exit(hata ? 1 : 0);
