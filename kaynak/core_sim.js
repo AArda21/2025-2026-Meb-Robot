@@ -12,6 +12,24 @@ function rayOBB(ox, oy, dx, dy, wp) { // ışın - döndürülmüş dikdörtgen
   }
   return t1 < 0 ? null : Math.max(0, t0);
 }
+// ışın - döndürülmüş kutu (3B: yatay doğrultu dx,dy; yükseklik z + t·tz). {t, ax, sg} ya da null; ax: 0/1 yan yüzler, 2 üst/alt, -1 içeride
+function rayOBB3(ox, oy, oz, dx, dy, tz, wp, tol) {
+  const p = wp.p, rx = ox - wp.wx, ry = oy - wp.wy;
+  const lx = wp.c * rx + wp.s * ry, ly = -wp.s * rx + wp.c * ry, ldx = wp.c * dx + wp.s * dy, ldy = -wp.s * dx + wp.c * dy;
+  const zc = (p.z0 + p.z1) / 2, hz = (p.z1 - p.z0) / 2 + tol; let t0 = -Infinity, t1 = Infinity, ax = -1, sg = 0;
+  for (let k = 0; k < 3; k++) {
+    const o = k === 0 ? lx : k === 1 ? ly : oz - zc, d = k === 0 ? ldx : k === 1 ? ldy : tz, h = k === 0 ? p.hx : k === 1 ? p.hy : hz;
+    if (Math.abs(d) < 1e-12) { if (o < -h || o > h) return null; continue; }
+    let a = (-h - o) / d, b = (h - o) / d; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = k; sg = d > 0 ? -1 : 1; } if (b < t1) t1 = b; if (t0 > t1) return null;
+  }
+  if (t1 < 0) return null; return t0 < 0 ? { t: 0, ax: -1, sg: 0 } : { t: t0, ax, sg };
+}
+const DEG = Math.PI / 180;
+/* HC-SR04 huzmesi: merkez + 6° halka (6 ışın) + 12° halka (6 ışın) = 13 ışın [yatay sapma, dikey sapma, eksenden açı] */
+const US_KONI = (() => { const a = [[0, 0, 0]]; for (let i = 0; i < 6; i++) { const f = i * Math.PI / 3; a.push([6 * DEG * Math.cos(f), 6 * DEG * Math.sin(f), 6 * DEG]); } for (let i = 0; i < 6; i++) { const f = i * Math.PI / 3 + Math.PI / 6; a.push([12 * DEG * Math.cos(f), 12 * DEG * Math.sin(f), 12 * DEG]); } return a; })();
+const aciFark = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+const ortamIsik = (m) => { const G = m && m.opts && m.opts.gercek; return G && G.ortam_isik ? clamp(+G.ortam_isik || 0, 0, 1) : 0; };
+const sesHizi = (m) => { const G = m && m.opts && m.opts.gercek; return G && G.sicaklik_c != null && isFinite(+G.sicaklik_c) ? 331.3 + 0.606 * +G.sicaklik_c : 343; };
 const CALKEY = { 'kırmızı': 'kirmizi', 'mavi': 'mavi', 'yeşil': 'yesil', 'beyaz': 'beyaz', 'boş': 'bos', 'robot': 'bos' };
 const CAL_COLORS = [['kirmizi', 'Kırmızı yumurta'], ['mavi', 'Mavi yumurta'], ['yesil', 'Yeşil yumurta'], ['beyaz', 'Beyaz zemin / duvar'], ['bos', 'Önü boş']];
 const Sensors = {
@@ -22,33 +40,123 @@ const Sensors = {
   },
   // modelin bir yüzey için verdiği TCS3200 periyotları [R, G, B, C] (µs)
   tcsModel(s, surf) { const sc = (s.s0 == null && s.s1 == null) ? (s.olcek ?? 20) / 100 : 0.2; const per = (r) => 1e6 / (2 * 60000 * sc * (0.25 + 0.75 * r)); const [R, G, B] = surf.rgb; return [per(R), per(G), per(B), per((R + G + B) / 3 * 1.6)].map(v => Math.round(v)); },
+  /* Işın izleme. opts.el: yukarı (+) / aşağı (−) eğim (rad). Dönen d: ışın boyunca gerçek uzaklık; n: çarpılan yüzeyin normali [x,y,z].
+     Eğimli ışın zemine çarpabilir (hit 'zemin'). wallTol/eggTol/robotTol: eski tek ışınlı sensörlerin dikey hoşgörüsü (huzmeli sensörler 0 verir). */
   ray(m, rb, x, y, a, z, maxD, opts = {}) {
-    if (m.rayCast3D) { const r = m.rayCast3D(rb, x, y, z, a, maxD); if (r) return r; }
-    const F = RULES.FIELD, dx = Math.cos(a), dy = Math.sin(a); let best = maxD, hit = null;
-    if (z <= RULES.WALL_H + (opts.wallTol ?? 0.01)) {
-      const ts = []; if (dx > 1e-9) ts.push((F - x) / dx); if (dx < -1e-9) ts.push((0 - x) / dx); if (dy > 1e-9) ts.push((F - y) / dy); if (dy < -1e-9) ts.push((0 - y) / dy);
-      for (const t of ts) if (t >= 0 && t < best) { best = t; hit = 'duvar'; }
+    const el = opts.el || 0, ce = Math.cos(el), tz = Math.tan(el);
+    if (m.rayCast3D) { const r = m.rayCast3D(rb, x, y, z, a, maxD, el); if (r) {
+      if (r.hit && r.hit.robot && !r.hit.part) r.hit = { robot: r.hit.robot, part: Sensors.partAt(m, r.hit.robot, x + Math.cos(a) * ce * r.d, y + Math.sin(a) * ce * r.d, z + Math.sin(el) * r.d) };
+      if (tz < -1e-9) { const df = -z / tz / ce; if (df < r.d) return { d: df, hit: 'zemin', n: [0, 0, 1] }; } return r; } }
+    const F = RULES.FIELD, dx = Math.cos(a), dy = Math.sin(a); let best = maxD * ce, hit = null, n = null;
+    if (tz < -1e-9) { const tf = -z / tz; if (tf < best) { best = tf; hit = 'zemin'; n = [0, 0, 1]; } }
+    const wTop = RULES.WALL_H + (opts.wallTol ?? 0.01);
+    if (z <= wTop || tz < 0) {
+      const w = (t, nx, ny) => { if (t >= 0 && t < best) { const h = z + t * tz; if (h <= wTop && h >= -1e-9) { best = t; hit = 'duvar'; n = [nx, ny, 0]; } } };
+      if (dx > 1e-9) w((F - x) / dx, -1, 0); if (dx < -1e-9) w(-x / dx, 1, 0); if (dy > 1e-9) w((F - y) / dy, 0, -1); if (dy < -1e-9) w(-y / dy, 0, 1);
     }
-    if (z <= RULES.EGG_H + (opts.eggTol ?? 0.012)) {
+    const eTop = RULES.EGG_H + (opts.eggTol ?? 0.012);
+    if (z <= eTop || tz < 0) {
       const r = RULES.EGG_R;
-      for (const e of m.eggs) { if (e.gone) continue; const ox = e.x - x, oy = e.y - y; const tc = ox * dx + oy * dy; if (tc < -r) continue; const d2 = ox * ox + oy * oy - tc * tc; if (d2 > r * r) continue; const t = tc - Math.sqrt(r * r - d2); if (t >= 0 && t < best) { best = t; hit = e; } }
+      for (const e of m.eggs) { if (e.gone) continue; const ox = e.x - x, oy = e.y - y; const tc = ox * dx + oy * dy; if (tc < -r) continue; const d2 = ox * ox + oy * oy - tc * tc; if (d2 > r * r) continue;
+        const hw = Math.sqrt(r * r - d2), t = tc - hw; if (t < 0 || t >= best) continue; const h = z + t * tz;
+        if (h <= eTop && h >= 0) { best = t; hit = e; n = [(x + dx * t - e.x) / r, (y + dy * t - e.y) / r, 0]; }
+        else if (tz < 0 && h > eTop) { const tt = (eTop - z) / tz; if (tt <= tc + hw && tt < best) { best = tt; hit = e; n = [0, 0, 1]; } } }
     }
-    for (const o of m.robots) { if (o === rb) continue; if (Math.hypot(o.state.x - x, o.state.y - y) > maxD + (o.radius || 0.3)) continue; for (const wp of o.cachedParts(m.time)) { if (z < wp.p.z0 - 0.01 || z > wp.p.z1 + 0.01) continue; const t = rayOBB(x, y, dx, dy, wp); if (t != null && t < best) { best = t; hit = { robot: o, part: wp.p }; } } }
-    if (opts.self) for (const wp of rb.worldParts()) { if (wp.p.auto || !wp.p.solid || z < wp.p.z0 || z > wp.p.z1) continue; const t = rayOBB(x, y, dx, dy, wp); if (t != null && t > 0.002 && t < best) { best = t; hit = { self: wp.p }; } }
-    return { d: best, hit };
+    const rTol = opts.robotTol ?? 0.01;
+    for (const o of opts.robots || m.robots) { if (o === rb) continue; if (Math.hypot(o.state.x - x, o.state.y - y) > maxD + (o.radius || 0.3)) continue;
+      for (const wp of o.cachedParts(m.time)) { if (tz === 0 && (z < wp.p.z0 - rTol || z > wp.p.z1 + rTol)) continue; const q = rayOBB3(x, y, z, dx, dy, tz, wp, rTol); if (q && q.t < best) { best = q.t; hit = { robot: o, part: wp.p }; n = Sensors._kutuNormal(wp, q); } } }
+    if (opts.self) for (const wp of rb.worldParts()) { if (wp.p.auto || !wp.p.solid) continue; if (tz === 0 && (z < wp.p.z0 || z > wp.p.z1)) continue; const q = rayOBB3(x, y, z, dx, dy, tz, wp, 0); if (q && q.t > 0.002 && q.t < best) { best = q.t; hit = { self: wp.p }; n = Sensors._kutuNormal(wp, q); } }
+    return { d: best / ce, hit, n };
   },
-  ultrasonic(m, rb, s) {
-    const w = rb.sensorWorld(s); let best = null;
-    for (const da of [-0.26, -0.13, 0, 0.13, 0.26]) { const r = Sensors.ray(m, rb, w.x, w.y, w.a + da, w.z, 4.0); if (r.hit && (best == null || r.d < best)) best = r.d; }
-    if (best == null) return null; if (best < 0.02) best = 0.02 + RNG() * 0.01;
-    return best + (RNG() - 0.5) * 0.004;
+  /* Huzme konisine (yarı açı ha, menzil L) girebilecek robotlar: her ışında bütün parçaları denememek için */
+  _koniRobot(m, rb, w, ha, L) { const o = []; for (const r of m.robots) { if (r === rb) continue; const dx = r.state.x - w.x, dy = r.state.y - w.y, d = Math.hypot(dx, dy), R = r.radius || 0.3;
+    if (d > L + R) continue; if (d > R && Math.abs(aciFark(Math.atan2(dy, dx) - w.a)) > ha + Math.asin(R / d)) continue; o.push(r); } return o; },
+  _kutuNormal(wp, q) { return q.ax === 0 ? [wp.c * q.sg, wp.s * q.sg, 0] : q.ax === 1 ? [-wp.s * q.sg, wp.c * q.sg, 0] : q.ax === 2 ? [0, 0, q.sg] : null; },
+  /* 3B ışın izleme sadece "robot" der; çarpma noktasından hangi parça olduğunu bulur (renk → IR yansıtma) */
+  partAt(m, o, px, py, pz) { let best = null, bd = 0.012;
+    for (const wp of o.cachedParts(m.time)) { const p = wp.p, rx = px - wp.wx, ry = py - wp.wy; const lx = wp.c * rx + wp.s * ry, ly = -wp.s * rx + wp.c * ry;
+      const ex = Math.max(0, Math.abs(lx) - p.hx, Math.abs(ly) - p.hy, p.z0 - pz, pz - p.z1); if (ex < bd) { bd = ex; best = p; } } return best; },
+  /* HC-SR04 (40 kHz): ~15° koni (13 ışın, yön kazancı −6 dB @ 7,5°); düz duvara geliş açısı ~42°'yi geçen ışından yankı dönmez (aynasal yansıma),
+     saha köşeleri köşe yansıtıcıdır (her açıda yankı); yumurta küçük hedeftir (en çok ~0,9 m), robotun girintili yüzeyi ~65°'ye kadar yankı verir.
+     En az 2 cm, en çok 4 m. olcum=true (gerçek pulseIn/NewPing) iken gürültü, menzil sınırında kaçan yankı ve başka sensörün sesi (karışma) eklenir;
+     ekrana çizim için çağrılınca (olcum yok) RNG harcanmaz, gürültüsüz değer döner. */
+  ultrasonic(m, rb, s, olcum) {
+    const w = rb.sensorWorld(s), F = RULES.FIELD; let best = null, oran = 0;
+    const cosDuvar = Math.cos((s.yansima_aci ?? 42) * DEG), cosRobot = Math.cos(65 * DEG), k0 = 0.6931 / Math.pow((s.huzme_der ?? 7.5) * DEG, 2);
+    const op = { wallTol: 0, eggTol: 0, robotTol: 0, el: 0, robots: Sensors._koniRobot(m, rb, w, 16 * DEG, 4.0) };
+    for (const [da, de, th] of US_KONI) {
+      op.el = de; const r = Sensors.ray(m, rb, w.x, w.y, w.a + da, w.z, 4.0, op);
+      if (!r.hit || r.hit === 'zemin') continue; /* zemine sıyırarak çarpan ses geri dönmez */
+      const ce = Math.cos(de), ux = Math.cos(w.a + da) * ce, uy = Math.sin(w.a + da) * ce, uz = Math.sin(de);
+      const cosI = r.n ? Math.abs(ux * r.n[0] + uy * r.n[1] + uz * r.n[2]) : 1; let Rmax;
+      if (r.hit === 'duvar') { Rmax = 4.0; const px = w.x + ux * r.d, py = w.y + uy * r.d, kose = (px < 0.04 || px > F - 0.04) && (py < 0.04 || py > F - 0.04);
+        if (!kose && cosI < cosDuvar) Rmax = 0.35 * cosI; } /* aynasal sınırın ötesinde yalnız yüzey pürüzünden dağılan zayıf yankı: çok yakında (60°'de ≲17 cm) */
+      else if (r.hit.robot) { Rmax = 3.0; if (cosI < cosRobot) continue; }
+      else continue; /* yumurtalar aşağıda tek tek hesaplanır (küçük hedef ışın aralığından kaçmasın) */
+      const Reff = Rmax * Math.exp(-k0 * th * th); if (r.d > Reff) continue;
+      if (best == null || r.d < best) { best = r.d; oran = r.d / Reff; }
+    }
+    /* Yumurta: Ø4×2 cm silindir. Yan yüzü her yönden yankı verir (düz üstü ayna gibidir, yankı vermez). Huzmenin içine giren en yakın noktası
+       ve o noktanın eksenden açısı (sensör yumurtadan yüksekse aşağı bakma açısı dahil) hesaplanır; arada başka cisim varsa görülmez. */
+    const rE = RULES.EGG_R, hE = RULES.EGG_H, zc = clamp(w.z, 0, hE);
+    for (const e of m.eggs) { if (e.gone) continue; const ex = e.x - w.x, ey = e.y - w.y, D = Math.hypot(ex, ey); if (D <= rE || D > 0.95) continue;
+      const Dh = D - rE, yol = Math.hypot(Dh, w.z - zc); if (best != null && yol >= best) continue;
+      const yat = Math.max(0, Math.abs(aciFark(Math.atan2(ey, ex) - w.a)) - Math.asin(rE / D)), dik = Math.atan2(Math.abs(w.z - zc), Dh), th2 = yat * yat + dik * dik;
+      if (th2 > (15 * DEG) ** 2) continue; const Reff = 0.9 * Math.exp(-k0 * th2); if (yol > Reff) continue;
+      const el = Math.atan2(zc - w.z, Dh), r = Sensors.ray(m, rb, w.x, w.y, Math.atan2(ey, ex), w.z, yol + 0.03, { el, wallTol: 0, eggTol: 0.001, robotTol: 0 });
+      if (r.hit && r.hit !== e && r.d < yol - 0.005) continue; best = yol; oran = yol / Reff; }
+    if (olcum) {
+      if (best != null && oran > 0.85 && RNG() < (oran - 0.85) / 0.15 * 0.5) best = null; /* zayıf yankı: menzil sınırında bazen kaçar */
+      best = Sensors._karisma(m, rb, s, w, best);
+    }
+    if (best == null) return null;
+    if (best < 0.02) return olcum ? 0.02 + RNG() * 0.01 : 0.02;
+    return olcum ? best + (RNG() + RNG() - 1) * 0.003 + best * 0.004 * (RNG() - 0.5) : best;
   },
+  /* Karışma: son 40 ms içinde başka bir HC-SR04 (rakibin ya da kendi robotunun) bu sensöre doğru ses gönderdiyse ve bu sensör ona bakıyorsa,
+     doğrudan gelen ses kendi yankısından önce ulaşırsa daha kısa (yanlış) mesafe okunur. */
+  _karisma(m, rb, s, w, best) {
+    const L0 = m._usPing; if (!L0 || !L0.length) return best; const c = sesHizi(m), k0 = 0.6931 / Math.pow(7.5 * DEG, 2);
+    for (const p of L0) { if (p.s === s) continue; const dtp = m.time - p.t; if (dtp < 0 || dtp > 0.04) continue;
+      const vx = w.x - p.x, vy = w.y - p.y, L = Math.hypot(vx, vy); if (L < 0.03) continue;
+      const a1 = aciFark(Math.atan2(vy, vx) - p.a), a2 = aciFark(Math.atan2(-vy, -vx) - w.a); if (Math.abs(a1) > 15 * DEG || Math.abs(a2) > 15 * DEG) continue;
+      if (L > 8 * Math.exp(-k0 * (a1 * a1 + a2 * a2) / 2)) continue;
+      const tv = L / c - dtp; if (tv > 0.0002) { const dg = tv * c / 2; if (best == null || dg < best) best = dg; } }
+    return best;
+  },
+  _pingKaydet(m, rb, s) { const w = rb.sensorWorld(s); const L = m._usPing || (m._usPing = []); L.push({ s, x: w.x, y: w.y, a: w.a, t: m.time }); if (L.length > 8) L.shift(); },
   irObstacle(m, rb, s) { if (s._mT === m.time && s._mR === rb) return s._mV; const v = Sensors._ir(m, rb, s); s._mT = m.time; s._mR = rb; s._mV = v; return v; },
-  // Kızılötesi engel sensörü (MZ80/E18-D80NK, FC-51): ayarlanan menzil beyaz yüzeye göredir; koyu ve mat yüzeyleri
-  // daha yakından görür (yansıyan ışık az). Yansıtma: beyaz duvar 1, kırmızı ~0.75, yeşil ~0.6, mavi ~0.5, robot gövdesi rengine göre.
+  // eski yansıtma tablosu (geri uyumluluk için duruyor; IR modeli irRho kullanır)
   reflect(hit) { if (!hit) return 0; if (hit === 'duvar') return 1; if (hit.kind) return { red: 0.75, blue: 0.5, green: 0.6, penalty: 0.6 }[hit.kind] ?? 0.6;
     if (hit.robot) { const c = hit.part && hit.part.color; if (c && /^#[0-9a-f]{6}$/i.test(c)) { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255); const L = 0.3 * v[0] + 0.55 * v[1] + 0.15 * v[2]; return clamp(0.25 + 0.75 * L, 0.25, 1); } return 0.55; } return 0.7; },
-  _ir(m, rb, s) { const w = rb.sensorWorld(s); for (const da of [-0.08, 0, 0.08]) { const r = Sensors.ray(m, rb, w.x, w.y, w.a + da, w.z, s.range); if (r.hit && r.d <= s.range * Sensors.reflect(r.hit)) return true; } return false; },
+  /* Yakın kızılötesi (850–940 nm) yansıtma oranı: beyaz mat boya/sunta ~0,9 (menzil buna göre ayarlanır), boyalı yumurtalar 0,3–0,6,
+     robot parçaları renginin parlaklığına göre (siyah plastik ~0,05). Zemin: beyaz 0,8, renkli köşeler daha az. */
+  irRho(m, hit, px, py) { if (!hit) return 0; if (hit === 'duvar') return 0.9;
+    if (hit === 'zemin') { const z = m.zoneOf ? m.zoneOf(px, py) : null; return z ? 0.35 : 0.8; }
+    if (hit.kind) return { red: 0.6, blue: 0.3, green: 0.4, penalty: 0.45 }[hit.kind] ?? 0.45;
+    if (hit.robot) { const c = hit.part && hit.part.color; if (c && /^#[0-9a-f]{6}$/i.test(c)) { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255); const L = 0.3 * v[0] + 0.55 * v[1] + 0.15 * v[2]; return 0.05 + 0.85 * L; } return 0.35; }
+    return 0.5; },
+  /* Kızılötesi engel sensörü (MZ80/E18-D80NK, FC-51): menzil_cm beyaz yüzeye dik bakarken ayarlanan mesafedir. Alınan ışık ∝ ρ·cos(geliş)/d²
+     olduğundan algılama mesafesi = menzil·√(ρ/0,9 · cos(geliş) · huzme kazancı). Huzme ±huzme_der (varsayılan 4°) 5 ışınla örneklenir.
+     Karşılaştırıcıda histerezis (varsayılan %12: algıladıktan sonra bırakması için cismin biraz daha uzaklaşması gerekir) ve eşik çevresinde gürültü var.
+     Ortam ışığı (gercek.ortam_isik 0–1) menzili kısaltır. Robot kendi parçalarını görmez. */
+  _ir(m, rb, s) {
+    const w = rb.sensorWorld(s), R = s.range, b = (s.huzme_der ?? 4) * DEG; let oran = Infinity;
+    const amb = 1 - 0.25 * ortamIsik(m), op = { wallTol: 0, eggTol: 0, robotTol: 0, el: 0, robots: Sensors._koniRobot(m, rb, w, b * 1.2, R * 1.3) };
+    for (let i = 0; i < 5; i++) {
+      const da = i === 1 ? b : i === 2 ? -b : 0, de = i === 3 ? b : i === 4 ? -b : 0, g = i ? 0.5 : 1;
+      op.el = de; const r = Sensors.ray(m, rb, w.x, w.y, w.a + da, w.z, R * 1.3, op); if (!r.hit) continue;
+      const ce = Math.cos(de), ux = Math.cos(w.a + da) * ce, uy = Math.sin(w.a + da) * ce, uz = Math.sin(de);
+      const kind = r.hit.kind && !r.hit.robot; /* yumurta yan yüzü silindir: ortalama cos = π/4 */
+      const cosI = kind && r.n && r.n[2] < 0.5 ? 0.785 : r.n ? Math.abs(ux * r.n[0] + uy * r.n[1] + uz * r.n[2]) : 1;
+      const rho = Sensors.irRho(m, r.hit, w.x + ux * r.d, w.y + uy * r.d);
+      const Dmax = R * Math.sqrt(Math.max(0, rho / 0.9 * cosI * g)) * amb; if (Dmax <= 1e-4) continue;
+      oran = Math.min(oran, r.d / Dmax);
+    }
+    let esik = s._irOn ? 1 + (s.histerezis ?? 0.12) : 1;
+    if (oran > 0.85 && oran < 1.3) esik *= 1 + (RNG() - 0.5) * 0.06;
+    const v = oran <= esik; s._irOn = v; return v;
+  },
   surfaceAt(m, x, y) {
     const r = RULES.EGG_R;
     for (const e of m.eggs) { if (e.gone) continue; const dx = x - e.x, dy = y - e.y; if (dx * dx + dy * dy <= r * r) return Sensors.eggSurface(e, x, y); }
@@ -59,22 +167,38 @@ const Sensors = {
     const ang = Math.atan2(y - e.y, x - e.x) - e.phi; if (Math.hypot(x - e.x, y - e.y) < 0.004) return { ir: (SURF.red.ir + SURF.blue.ir) / 2, rgb: SURF.red.rgb.map((v, i) => (v + SURF.blue.rgb[i]) / 2), name: 'ceza' };
     return Math.sin(ang) >= 0 ? SURF.red : SURF.blue;
   },
-  tcrt(m, rb, s) { const w = rb.sensorWorld(s); const sf = Sensors.surfaceAt(m, w.x, w.y); let v = sf.ir; const ck = s.kalibrasyon && s.kalibrasyon[CALKEY[sf.name]]; if (ck != null && ck !== '' && Number.isFinite(+ck)) v = +ck; if (w.z > 0.03) v = v + (1010 - v) * Math.min(1, (w.z - 0.03) / 0.03); return clamp(Math.round(v + (RNG() - 0.5) * 16), 0, 1023); },
-  colorTarget(m, rb, s) {
-    const w = rb.sensorWorld(s); if ((s.bakis || 'asagi') === 'asagi') return Sensors.surfaceAt(m, w.x, w.y);
-    const r = Sensors.ray(m, rb, w.x, w.y, w.a, w.z, s.range, { wallTol: 0 }); if (!r.hit) return SURF.none; if (r.hit === 'duvar') return SURF.white; if (r.hit.robot) return SURF.robot;
-    return Sensors.eggSurface(r.hit, w.x + Math.cos(w.a) * r.d, w.y + Math.sin(w.a) * r.d);
+  /* TCRT5000: ışık lekesi sensör yüksekliğinin ~%30'u yarıçapında; renk sınırında iki yüzeyin karışımını okur (merkez ağırlıklı 5 nokta). */
+  tcrt(m, rb, s) { const w = rb.sensorWorld(s); const K = s.kalibrasyon;
+    const val = (x, y) => { const sf = Sensors.surfaceAt(m, x, y); const ck = K && K[CALKEY[sf.name]]; return ck != null && ck !== '' && Number.isFinite(+ck) ? +ck : sf.ir; };
+    const rs = clamp(0.3 * w.z, 0.0015, 0.01); let v = 2 * val(w.x, w.y) + val(w.x + rs, w.y) + val(w.x - rs, w.y) + val(w.x, w.y + rs) + val(w.x, w.y - rs); v /= 6;
+    if (w.z > 0.03) v = v + (1010 - v) * Math.min(1, (w.z - 0.03) / 0.03); return clamp(Math.round(v + (RNG() - 0.5) * 16), 0, 1023); },
+  colorTarget(m, rb, s) { return Sensors.colorHit(m, rb, s).surf; },
+  /* TCS3200'ün baktığı yüzey ve yüzeye uzaklığı (h, m). Aşağı bakan: sensör yüksekliği (altında yumurta varsa yumurtanın üstüne). */
+  colorHit(m, rb, s) {
+    const w = rb.sensorWorld(s);
+    if ((s.bakis || 'asagi') === 'asagi') { const sf = Sensors.surfaceAt(m, w.x, w.y), r2 = RULES.EGG_R * RULES.EGG_R; const ust = m.eggs.some(e => !e.gone && (e.x - w.x) ** 2 + (e.y - w.y) ** 2 <= r2) ? RULES.EGG_H : 0; return { surf: sf, h: Math.max(0.002, w.z - ust) }; }
+    const r = Sensors.ray(m, rb, w.x, w.y, w.a, w.z, s.range, { wallTol: 0 }); if (!r.hit) return { surf: SURF.none, h: Infinity };
+    if (r.hit === 'duvar') return { surf: SURF.white, h: r.d }; if (r.hit.robot) return { surf: SURF.robot, h: r.d };
+    return { surf: Sensors.eggSurface(r.hit, w.x + Math.cos(w.a) * r.d, w.y + Math.sin(w.a) * r.d), h: r.d };
   },
+  /* TCS3200 kendi 4 beyaz LED'iyle aydınlatır: yüzey ~1,2 cm'ye kadar tam sinyal, uzaklaştıkça ~1/(1+((h−1,2)/1,2)²) düşer
+     (2,4 cm'de yarı, 3,6 cm'de beşte bir). Eski sürümle aynı kalsın diye 1,2 cm altı değişmez. tcs_ref_cm ile değiştirilebilir. */
+  tcsYukseklik(s, h) { const h0 = (s.tcs_ref_cm ?? 1.2) / 100; if (!(h > h0)) return 1; if (!isFinite(h)) return 0; const q = (h - h0) / h0; return 1 / (1 + q * q); },
   tcsPeriod(m, rb, s) {
     const g = (k, def) => k == null ? def : (rb.duty(k) > 0.5 ? 1 : 0);
+    /* S0/S1: frekans ölçekleme (L-L kapalı → çıkış yok, L-H %2, H-L %20, H-H %100); S2/S3: filtre (L-L kırmızı, L-H mavi, H-L filtresiz, H-H yeşil) */
     let sc; if (s.s0 == null && s.s1 == null) sc = (s.olcek ?? 20) / 100; else { const S0 = g(s.s0, 1), S1 = g(s.s1, 0); sc = (!S0 && !S1) ? 0 : (!S0 && S1) ? 0.02 : (S0 && !S1) ? 0.2 : 1; }
     if (sc === 0) return null;
-    const S2 = g(s.s2, 0), S3 = g(s.s3, 0); const tgt = Sensors.colorTarget(m, rb, s);
+    const S2 = g(s.s2, 0), S3 = g(s.s3, 0); const ht = Sensors.colorHit(m, rb, s), tgt = ht.surf;
     const fi = (!S2 && !S3) ? 0 : (!S2 && S3) ? 2 : (S2 && !S3) ? 3 : 1;
-    const cal = Sensors.calTCS(s, tgt.name); if (cal) return cal[fi] * (1 + (RNG() - 0.5) * 0.04);
+    const cal = Sensors.calTCS(s, tgt.name); if (cal) return cal[fi] * (1 + (RNG() - 0.5) * 0.04); /* kalibrasyon gerçek ölçümdür: öncelikli */
     const [R, G, B] = tgt.rgb;
-    let refl = (!S2 && !S3) ? R : (!S2 && S3) ? B : (S2 && !S3) ? (R + G + B) / 3 * 1.6 : G; refl = 0.25 + 0.75 * refl;
-    return 1e6 / (2 * 60000 * sc * refl * (1 + (RNG() - 0.5) * 0.04));
+    const rho = (!S2 && !S3) ? R : (!S2 && S3) ? B : (S2 && !S3) ? (R + G + B) / 3 * 1.6 : G;
+    /* 0,25: modülün iç sızıntısı + karanlık akım; 0,75·ρ·yükseklik kazancı: LED'den yüzeye yansıyan ışık */
+    let sig = 0.25 + 0.75 * rho * Sensors.tcsYukseklik(s, ht.h);
+    const amb = ortamIsik(m); /* ortam ışığı: yüzeyden ve yandan sızar, şebeke 100 Hz titreşimiyle dalgalanır; yüzeye çok yakınken modül gölgeler */
+    if (amb > 0) sig += amb * (0.12 + 0.6 * rho * Math.min(1, (isFinite(ht.h) ? ht.h : 0.05) / 0.03)) * (1 + 0.25 * Math.sin(2 * Math.PI * 100 * m.time));
+    return 1e6 / (2 * 60000 * sc * sig * (1 + (RNG() - 0.5) * 0.04));
   },
   sharp(m, rb, s) { const w = rb.sensorWorld(s); const r = Sensors.ray(m, rb, w.x, w.y, w.a, w.z, 1.5); const d = (r.hit ? r.d : 1.5) * 100; let V = d < 7 ? 2.9 * d / 7 : 27.728 * Math.pow(d, -1.2045); V = clamp(V, 0.3, 3.1); return clamp(Math.round(V / 5 * 1023 + (RNG() - 0.5) * 8), 0, 1023); },
   digital(m, rb, k, rt) {
@@ -99,7 +223,7 @@ const Sensors = {
     const us = rb.sensors.find(s => s.type === 'HC-SR04' && s.echo === k);
     if (us) {
       const u = rt.ultraState[us.trig] || {};
-      if (state && u.armed && rt.t - u.at < 0.06) { u.armed = false; const d = Sensors.ultrasonic(m, rb, us); const dur = d == null ? 38000 : d * 2 / 343 * 1e6; yield 0.00045; if (dur > timeout) { yield timeout / 1e6; return 0; } yield dur / 1e6; return Math.round(dur); }
+      if (state && u.armed && rt.t - u.at < 0.06) { u.armed = false; const d = Sensors.ultrasonic(m, rb, us, true); Sensors._pingKaydet(m, rb, us); /* yankı yoksa modül ECHO'yu ~38 ms HIGH tutar */ const dur = d == null ? 38000 : d * 2 / sesHizi(m) * 1e6; yield 0.00045; if (dur > timeout) { yield timeout / 1e6; return 0; } yield dur / 1e6; return Math.round(dur); }
       yield timeout / 1e6; return 0;
     }
     const tcs = rb.sensors.find(s => s.type === 'TCS3200' && s.out === k);

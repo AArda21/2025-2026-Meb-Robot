@@ -93,7 +93,7 @@ class Runtime {
     class NewPing {
       constructor(trig, echo, max = 500) { this.trig = P(trig); this.echo = P(echo); this.max = max; rt.track(this.trig, 'ping'); rt.track(this.echo, 'ping'); }
       *ping(max) { const s = rb.sensors.find(x => x.type === 'HC-SR04' && x.trig === this.trig); const mm = max || this.max;
-        if (!s) { yield 0.03; return 0; } const d = Sensors.ultrasonic(m, rb, s); const cm = d == null ? null : d * 100;
+        if (!s) { yield 0.03; return 0; } const d = Sensors.ultrasonic(m, rb, s, true); Sensors._pingKaydet(m, rb, s); const cm = d == null ? null : d * 100 * 343 / sesHizi(m);
         if (cm == null || cm > mm) { yield 0.03; return 0; } const us = cm * 57; yield (us / 1e6 + 0.0005); return Math.round(us); }
       *ping_cm(max) { const us = yield* this.ping(max); return Math.round(us / 57); }
       *ping_in(max) { const us = yield* this.ping(max); return Math.round(us / 146); }

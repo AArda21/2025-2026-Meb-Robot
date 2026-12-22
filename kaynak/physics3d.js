@@ -182,15 +182,15 @@ function makeMatch3D(R) {
         if (p.z < -0.05 || p.x < -0.05 || p.y < -0.05 || p.x > RULES.FIELD + 0.05 || p.y > RULES.FIELD + 0.05) { e.body.setTranslation({ x: Math.min(RULES.FIELD - 0.03, Math.max(0.03, p.x)), y: Math.min(RULES.FIELD - 0.03, Math.max(0.03, p.y)), z: 0.02 }, true); e.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
       }
     }
-    rayCast3D(rb, x, y, z, a, maxD) {
+    rayCast3D(rb, x, y, z, a, maxD, el = 0) { /* el: ışının eğimi (rad); n: çarpılan yüzeyin normali (sensör geliş açısı için) */
       try {
-        const ray = new R.Ray({ x, y, z }, { x: Math.cos(a), y: Math.sin(a), z: 0 }); let best = maxD, hit = null;
+        const ce = Math.cos(el); const ray = new R.Ray({ x, y, z }, { x: Math.cos(a) * ce, y: Math.sin(a) * ce, z: Math.sin(el) }); let best = maxD, hit = null, n = null;
         this.world.intersectionsWithRay(ray, maxD, true, (h) => {
           const hd = h.collider.handle, d = toi(h); if (rb.colliders && rb.colliders.has(hd)) return true;
-          if (d < best) { const e = this.eggByCollider.get(hd); const o = this.robotByCollider.get(hd); if (e) { best = d; hit = e; } else if (o) { best = d; hit = { robot: o }; } else if (this.wallColliders.has(hd)) { best = d; hit = 'duvar'; } }
+          if (d < best) { const e = this.eggByCollider.get(hd); const o = this.robotByCollider.get(hd); const k = e ? e : o ? { robot: o } : this.wallColliders.has(hd) ? 'duvar' : null; if (k) { best = d; hit = k; n = h.normal ? [h.normal.x, h.normal.y, h.normal.z] : null; } }
           return true;
         });
-        return { d: best, hit };
+        return { d: best, hit, n };
       } catch (er) { this.rayCast3D = null; return null; }
     }
   };
