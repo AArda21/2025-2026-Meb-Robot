@@ -390,7 +390,10 @@ class Match {
     for (const sv of rb.servos) {
       const tgt = rb.servoTarget(sv.pin); const cur = cmdStore[sv.pin] ?? sv.angle;
       if (tgt == null) { if (cmdStore === rb.servoAng) rb.servoVel[sv.pin] = 0; continue; }
-      const md = sv.speed * dt, d = clamp(tgt - cur, -md, md); cmdStore[sv.pin] = cur + d; if (cmdStore === rb.servoAng) rb.servoVel[sv.pin] = d / dt;
+      /* V4.12 hobi servosu: ölü bant (~1°; hedef bu kadar az değişirse kıpırdamaz), hedefe son ~8°'de yavaşlayarak yaklaşır (iç P denetleyici) */
+      const e = tgt - cur, st = sv._st || (sv._st = { hareket: false }); if (!st.hareket && Math.abs(e) < 1) { if (cmdStore === rb.servoAng) rb.servoVel[sv.pin] = 0; continue; }
+      const v = Math.min(sv.speed, Math.abs(e) * sv.speed / 8 + 20), md = v * dt, d = clamp(e, -md, md); st.hareket = Math.abs(e - d) > 0.3;
+      cmdStore[sv.pin] = cur + d; if (cmdStore === rb.servoAng) rb.servoVel[sv.pin] = d / dt;
     }
   }
   stepStats(rb, dt) {
