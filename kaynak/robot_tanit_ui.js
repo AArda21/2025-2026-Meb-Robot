@@ -40,21 +40,21 @@ function robotCizimi(parent, M, body, hazne, teker) {
       g.fillStyle = color;
       g.fillRect(px(x - l / 2), py(y + b / 2), l * scale, b * scale);
     };
-    const text = (s, x, y, color = '#15334d') => {
+    const text = (s, x, y, color = tk('--metin')) => {
       g.fillStyle = color;
-      g.font = 'bold 17px system-ui';
+      g.font = '650 17px ' + tk('--yazi', 'system-ui');
       g.textAlign = 'center';
       g.fillText(s, x, y, 155);
     };
-    g.fillStyle = '#f2f7fb';
+    g.fillStyle = tk('--yuzey-2');
     g.fillRect(0, 0, width, height);
-    rect(x0, y0, L, W, '#9bc2df');
+    rect(x0, y0, L, W, 'rgba(110,150,215,.42)');
     if (teker) {
       for (const x of base ? [ax - base, ax + base] : [ax])
-        for (const y of [-track / 2, track / 2]) rect(x, y, d, w, '#243952');
+        for (const y of [-track / 2, track / 2]) rect(x, y, d, w, tk('--metin'));
       if (!base && M.sarhos_teker !== null) {
         const C = M.sarhos_teker || {};
-        g.fillStyle = '#536e84';
+        g.fillStyle = tk('--soluk');
         g.beginPath();
         g.arc(px(C.x_cm ?? -8), py(C.y_cm || 0), Math.max(1, (C.cap_cm || 1.5) * scale / 2), 0, 2 * Math.PI);
         g.fill();
@@ -66,10 +66,10 @@ function robotCizimi(parent, M, body, hazne, teker) {
       text('↕ Gövde eni', px(x0), py(y0) + 14);
     }
     if (H) {
-      rect((A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, Math.abs(A.x1 - A.x0), Math.abs(A.y1 - A.y0), '#a5e6cc');
+      rect((A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, Math.abs(A.x1 - A.x0), Math.abs(A.y1 - A.y0), 'rgba(76,195,138,.45)');
       text('Ağız', px((A.x0 + A.x1) / 2), py((A.y0 + A.y1) / 2) - 5);
       pts.forEach((p, i) => {
-        g.fillStyle = i ? '#195f78' : '#aa3950';
+        g.fillStyle = i ? tk('--bilgi') : tk('--mercan');
         g.beginPath();
         g.arc(px(p.x), py(p.y), 5, 0, 2 * Math.PI);
         g.fill();
@@ -276,11 +276,11 @@ function robotunuTanit(source, yeni = false) {
         draw();
         const g = side.getContext('2d');
         if (!g) return;
-        g.fillStyle = '#f2f7fb'; g.fillRect(0, 0, 620, 99);
+        g.fillStyle = tk('--yuzey-2'); g.fillRect(0, 0, 620, 99);
         const l = Math.min(330, (bodyDraft.uzunluk || 19) * 11);
         const z = Math.min(65, (bodyDraft.yukseklik || 7) * 7);
-        g.fillStyle = '#9bc2df'; g.fillRect(310 - l / 2, 80 - z, l, z);
-        g.font = 'bold 17px system-ui'; g.textAlign = 'center'; g.fillStyle = '#15334d';
+        g.fillStyle = 'rgba(110,150,215,.42)'; g.fillRect(310 - l / 2, 80 - z, l, z);
+        g.font = '650 17px ' + tk('--yazi', 'system-ui'); g.textAlign = 'center'; g.fillStyle = tk('--metin');
         g.fillText('↕ Gövde parçasının kalınlığı', 310, 70);
       };
       redraw();

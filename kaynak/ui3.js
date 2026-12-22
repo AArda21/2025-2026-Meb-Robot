@@ -6,6 +6,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 function copyText(s) { const fb = () => { const ta = document.createElement('textarea'); ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } ta.remove(); toast(ok ? 'Kopyalandı' : 'Kopyalanamadı'); };
   try { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(s).then(() => toast('Kopyalandı'), fb); else fb(); } catch (e) { fb(); } }
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), 2800); }
+/* Tasarım jetonları (template3.html :root). getComputedStyle canlıdır; tema değişince yeni değer gelir. */
+const tk = (() => { let cs = null; return (ad, yedek = '#888') => { if (!cs) cs = getComputedStyle(document.documentElement); return cs.getPropertyValue(ad).trim() || yedek; }; })();
+function temaUygula(t) { const acik = t === 'acik'; if (acik) document.documentElement.setAttribute('data-theme', 'acik'); else document.documentElement.removeAttribute('data-theme');
+  const b = document.getElementById('bTema'); if (b) { b.setAttribute('aria-pressed', String(acik)); b.setAttribute('aria-label', acik ? 'Koyu temaya geç' : 'Açık temaya geç'); }
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', acik ? '#f3f5fb' : '#0a1020'); }
 function h(tag, attrs = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn); else if (k === 'html') e.innerHTML = v; else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c)); return e; }
 
 // ---------------- IndexedDB (STL dosyaları) ----------------
@@ -76,9 +81,12 @@ $('bGuideClose').onclick = () => $('guide').classList.remove('on');
 $('guide').onclick = (e) => { if (e.target.id === 'guide') $('guide').classList.remove('on'); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('guide').classList.remove('on'); });
 if (!LS.get('mebsim3_rehber')) { LS.set('mebsim3_rehber', '1'); setTimeout(() => $('guide').classList.add('on'), 600); }
+// ---------------- Tema (koyu varsayılan, seçim hatırlanır) ----------------
+temaUygula(LS.get('mebsim3_tema') === 'acik' ? 'acik' : 'koyu');
+$('bTema').onclick = () => { const t = document.documentElement.getAttribute('data-theme') === 'acik' ? 'koyu' : 'acik'; LS.set('mebsim3_tema', t); temaUygula(t); serialDirty = true; toast(t === 'acik' ? 'Açık tema' : 'Koyu tema'); };
 // ---------------- Sekmeler ----------------
 let tab = 'saha';
-function setTab(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === t)); if (t === 'robotlar') renderEditor(); if (t === 'monitor') serialDirty = true; if (t === 'saha' && view3d) setTimeout(() => view3d.resize(), 30); }
+function setTab(t) { tab = t; document.body.dataset.tab = t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === t)); if (t === 'robotlar') renderEditor(); if (t === 'monitor') serialDirty = true; if (t === 'saha' && view3d) setTimeout(() => view3d.resize(), 30); }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
 
 // =====================================================================================
@@ -118,10 +126,10 @@ async function startRun() {
   const errs = match.compileAll();
   if (errs.length) { showStartMsg(errs.map(e => `${e.robot} [${e.board}]: ${e.msg}`).join('\n'), false); toast('Kodda hata var — ayrıntı aşağıda'); }
   else showStartMsg('');
-  running = true; ended = false; $('bPause').textContent = '⏸ Duraklat'; $('bPause').disabled = false;
+  running = true; ended = false; $('bPause').textContent = '⏸︎ Duraklat'; $('bPause').disabled = false;
 }
 $('bStart').onclick = startRun;
-$('bPause').onclick = () => { if (replay) exitReplay(); if (!match || !match.robots.some(r => r.rts.length)) { startRun(); return; } if (ended) return; running = !running; $('bPause').textContent = running ? '⏸ Duraklat' : '▶ Devam'; };
+$('bPause').onclick = () => { if (replay) exitReplay(); if (!match || !match.robots.some(r => r.rts.length)) { startRun(); return; } if (ended) return; running = !running; $('bPause').textContent = running ? '⏸︎ Duraklat' : '▶ Devam'; };
 $('bReset').onclick = async () => { running = false; $('bPause').textContent = '▶ Devam'; showStartMsg(''); await buildMatch(); };
 $('selRed').onchange = $('selBlue').onchange = async () => { LS.set('mebsim3_red', $('selRed').value); LS.set('mebsim3_blue', $('selBlue').value); running = false; await buildMatch(); };
 $('bEggEdit').onclick = () => setEggEdit(!eggEdit);
@@ -147,7 +155,7 @@ const X = (x) => OX + x * SC, Y = (y) => OY + (RULES.FIELD - y) * SC;
 function poly(pts) { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.closePath(); }
 function draw2d() {
   const F = RULES.FIELD, Z = RULES.ZONE, col = match.field.colors;
-  ctx.fillStyle = '#e3e8ee'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = tk('--saha-cevre', '#e3e8ee'); ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#d4d9df'; ctx.fillRect(X(-0.03), Y(F + 0.03), (F + 0.06) * SC, (F + 0.06) * SC);
   ctx.fillStyle = col.zemin; ctx.fillRect(X(0), Y(F), F * SC, F * SC);
   // Videodaki düz beyaz saha: yalnızca levha birleşim çizgisi, hayali 25 cm ızgara yok.
@@ -224,15 +232,15 @@ function updateUi() {
   if (tab === 'monitor') updateMonitor();
 }
 function parseNums(txt) { const out = []; const re = /(?:([A-Za-zÇĞİÖŞÜçğıöşü_][\wÇĞİÖŞÜçğıöşü]*)\s*[=:]\s*)?(-?\d+(?:\.\d+)?)/g; let m, i = 0; while ((m = re.exec(txt))) { out.push([m[1] || ('değer' + (++i)), +m[2]]); } return out; }
-const PCOL = ['#e67e00', '#2563eb', '#16a34a', '#dc2626', '#7c3aed', '#0891b2'];
+const PCOL = ['#ff6f5e', '#5b8cff', '#3fb67d', '#e0a032', '#a77bff', '#2fb8c8'];
 function drawPlot(rb) {
   const cv2 = $('plot'), r = cv2.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv2.width = r.width * dpr; cv2.height = r.height * dpr; const g = cv2.getContext('2d'); g.scale(dpr, dpr); const Wp = r.width, Hp = r.height;
   g.clearRect(0, 0, Wp, Hp); if (!rb) return; const series = new Map(); const lines = rb.serial.slice(-400);
   lines.forEach((l, i) => { for (const [k, v] of parseNums(l.txt)) { if (!series.has(k)) series.set(k, []); series.get(k).push([l.t, v]); } });
-  const keys = [...series.keys()].slice(0, 6); if (!keys.length) { g.fillStyle = '#9aa3b2'; g.font = '13px system-ui'; g.fillText('Henüz sayısal seri çıktı yok', 12, 24); $('plotLegend').innerHTML = ''; return; }
+  const keys = [...series.keys()].slice(0, 6); if (!keys.length) { g.fillStyle = tk('--soluk'); g.font = '13px ' + tk('--yazi', 'system-ui'); g.fillText('Henüz sayısal çıktı yok', 12, 24); $('plotLegend').innerHTML = ''; return; }
   let t0 = Infinity, t1 = -Infinity, v0 = Infinity, v1 = -Infinity; for (const k of keys) for (const [t, v] of series.get(k)) { t0 = Math.min(t0, t); t1 = Math.max(t1, t); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
   if (v1 === v0) { v1 += 1; v0 -= 1; } if (t1 === t0) t1 += 1; const P = 30;
-  g.strokeStyle = '#e5e7eb'; g.fillStyle = '#9aa3b2'; g.font = '11px system-ui'; for (let i = 0; i <= 4; i++) { const y = P / 2 + (Hp - P) * i / 4; g.beginPath(); g.moveTo(P, y); g.lineTo(Wp - 6, y); g.stroke(); g.fillText(String(+(v1 - (v1 - v0) * i / 4).toFixed(1)), 2, y + 4); }
+  g.strokeStyle = tk('--cizgi'); g.fillStyle = tk('--soluk'); g.font = '11px ' + tk('--mono', 'monospace'); for (let i = 0; i <= 4; i++) { const y = P / 2 + (Hp - P) * i / 4; g.beginPath(); g.moveTo(P, y); g.lineTo(Wp - 6, y); g.stroke(); g.fillText(String(+(v1 - (v1 - v0) * i / 4).toFixed(1)), 2, y + 4); }
   keys.forEach((k, ki) => { g.strokeStyle = PCOL[ki]; g.lineWidth = 1.6; g.beginPath(); series.get(k).forEach(([t, v], i) => { const x = P + (Wp - P - 6) * (t - t0) / (t1 - t0), y = P / 2 + (Hp - P) * (v1 - v) / (v1 - v0); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
   $('plotLegend').innerHTML = keys.map((k, i) => { const s = series.get(k); return `<span style="color:${PCOL[i]};font-weight:700">● ${esc(k)}: ${s[s.length - 1][1]}</span>`; }).join(' ');
 }
@@ -259,7 +267,7 @@ function endMatch() {
     return `<div><b style="color:${t === 'red' ? 'var(--red)' : 'var(--blue)'}">${esc(rb.name)}: ${sc[t]} puan</b> — ${parts.join(', ')}${d.own ? '' : ' · <span class="bad">kendi köşesine kendi renginde yumurta yok → kaybeder</span>'}</div>`; };
   const res = match.result(); const win = match.robots.length === 2 ? (res.winner ? `<div>Kazanan: <b>${esc(match.robotByTeam(res.winner).name)}</b> (${res.reason})</div>` : `<div>${res.reason}</div>`) : '';
   saveHistory(sc, res);
-  $('result').innerHTML = `<b>Maç bitti (${fmtT(match.time)})</b>${line('red')}${line('blue')}${win}`; $('result').innerHTML += '<div class="row"><button class="btn sm" onclick="document.getElementById(\'bReplay\').click()">⏪ Tekrar izle</button></div>'; $('result').classList.add('on');
+  $('result').innerHTML = `<b>Maç bitti (${fmtT(match.time)})</b>${line('red')}${line('blue')}${win}`; $('result').innerHTML += '<div class="row"><button class="btn sm" onclick="document.getElementById(\'bReplay\').click()">⏪︎ Tekrar izle</button></div>'; $('result').classList.add('on');
 }
 
 // ---------- Maç geçmişi ----------
@@ -279,10 +287,10 @@ $('bGecmisSil').onclick = () => { LS.set('mebsim3_gecmis', '[]'); renderHistory(
 renderHistory();
 
 // ---------- Geri oynatma ----------
-function enterReplay() { if (!match || rec.length < 2) { toast('Önce bir maç oynat'); return; } running = false; $('bPause').textContent = '▶ Devam'; replay = { t: 0, idx: -1, play: true }; $('result').classList.remove('on'); $('rpSlider').max = String(rec.length - 1); $('replayBar').style.display = ''; $('bRpPlay').textContent = '⏸'; }
+function enterReplay() { if (!match || rec.length < 2) { toast('Önce bir maç oynat'); return; } running = false; $('bPause').textContent = '▶ Devam'; replay = { t: 0, idx: -1, play: true }; $('result').classList.remove('on'); $('rpSlider').max = String(rec.length - 1); $('replayBar').style.display = ''; $('bRpPlay').textContent = '⏸︎'; }
 function exitReplay(silent) { if (!replay) return; replay = null; $('replayBar').style.display = 'none'; if (match && !silent && rec.length) match.applySnapshot(rec[rec.length - 1]); if (match) { for (const e of match.eggs) delete e._hidden; for (const rb of match.robots) rb._ledOverride = undefined; } }
 $('bReplay').onclick = () => replay ? exitReplay() : enterReplay();
-$('bRpPlay').onclick = () => { if (!replay) return; if (replay.t >= rec[rec.length - 1].t - 0.01) replay.t = 0; replay.play = !replay.play; $('bRpPlay').textContent = replay.play ? '⏸' : '▶'; };
+$('bRpPlay').onclick = () => { if (!replay) return; if (replay.t >= rec[rec.length - 1].t - 0.01) replay.t = 0; replay.play = !replay.play; $('bRpPlay').textContent = replay.play ? '⏸︎' : '▶'; };
 $('rpSlider').oninput = () => { if (!replay) return; replay.play = false; $('bRpPlay').textContent = '▶'; replay.t = rec[+$('rpSlider').value].t; };
 $('bRpExit').onclick = () => exitReplay();
 // ---------- Ana döngü ----------
@@ -344,12 +352,28 @@ function renderEditor() {
   for (const s of ['kod', 'mekanik', 'devre']) $('sec' + s[0].toUpperCase() + s.slice(1)).style.display = s === seg ? '' : 'none';
   if (seg === 'kod') renderKod(p); if (seg === 'mekanik') renderMekanik(p); if (seg === 'devre') renderDevre(p);
 }
-// ---------- Kod düzenleyici (satır numaralı) ----------
+/* Arduino C++ sözdizimi renklendirme (yol haritası 0.3.10): textarea'nın yazısı saydam, arkasındaki <pre> boyalı.
+   Yazma ve imleç tamamen textarea'da kalır; boyama yalnızca görüntüdür. Çok uzun dosyada (>150 KB) kapanır. */
+const SX_KW = new Set('if else for while do switch case default break continue return goto sizeof new delete this true false nullptr NULL struct class enum union typedef public private protected static const volatile extern inline virtual operator template typename using namespace'.split(' '));
+const SX_TIP = new Set('void bool boolean char byte int long short float double unsigned signed word size_t String uint8_t int8_t uint16_t int16_t uint32_t int32_t uint64_t int64_t auto Servo SoftwareSerial Adafruit_NeoPixel'.split(' '));
+const SX_ARD = new Set('setup loop pinMode digitalWrite digitalRead analogWrite analogRead delay delayMicroseconds millis micros pulseIn pulseInLong map constrain min max abs random randomSeed tone noTone attachInterrupt detachInterrupt digitalPinToInterrupt Serial Serial1 Serial2 Serial3 Wire EEPROM HIGH LOW INPUT OUTPUT INPUT_PULLUP LED_BUILTIN CHANGE RISING FALLING A0 A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 PI bitSet bitClear bitRead bitWrite highByte lowByte sq sqrt pow sin cos'.split(' '));
+const SX_RE = /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|(?![\s\S])))|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|(^[ \t]*#[^\n]*)|(\b(?:0[xX][0-9a-fA-F]+|0[bB][01]+|B[01]{1,8}(?![\w])|\d+\.?\d*(?:[eE][+-]?\d+)?)[uUlLfF]*\b)|([A-Za-z_]\w*)/gm;
+function sxBoya(kod) {
+  const kac = (x) => x.replace(/[&<>]/g, c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'); let out = '', son = 0, m; SX_RE.lastIndex = 0;
+  while ((m = SX_RE.exec(kod))) { if (m.index > son) out += kac(kod.slice(son, m.index)); const t = m[0]; let c = null;
+    if (m[1]) c = 'sx-yorum'; else if (m[2]) c = 'sx-yazi'; else if (m[3]) c = 'sx-on'; else if (m[4]) c = 'sx-sayi'; else c = SX_KW.has(t) ? 'sx-kw' : SX_TIP.has(t) ? 'sx-tip' : SX_ARD.has(t) ? 'sx-ard' : null;
+    out += c ? `<span class="${c}">${kac(t)}</span>` : kac(t); son = m.index + t.length; if (!t.length) SX_RE.lastIndex++; }
+  return out + kac(kod.slice(son));
+}
+// ---------- Kod düzenleyici (satır numaralı, renkli) ----------
 function makeEditor(ta) {
-  const gut = h('pre', { class: 'gutter', 'aria-hidden': 'true' }); const el = h('div', { class: 'editor' }, gut, ta); let marked = null;
-  const upd = () => { const n = ta.value.split('\n').length; let s = ''; for (let k = 1; k <= n; k++) s += (k === marked ? '▶' : '') + k + '\n'; gut.textContent = s; gut.scrollTop = ta.scrollTop; };
-  ta.addEventListener('input', upd); ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop; }); setTimeout(upd, 0);
-  return { el, mark(ln) { marked = ln; upd(); if (ln) { const pos = ta.value.split('\n').slice(0, ln - 1).join('\n').length + 1; ta.focus(); ta.setSelectionRange(pos, pos + (ta.value.split('\n')[ln - 1] || '').length); const lh = 19.5; ta.scrollTop = Math.max(0, (ln - 5) * lh); } } };
+  const gut = h('pre', { class: 'gutter', 'aria-hidden': 'true' }); const boya = h('pre', { class: 'kod-renk', 'aria-hidden': 'true' });
+  const alan = h('div', { class: 'kod-alan' }, boya, ta); const el = h('div', { class: 'editor' }, gut, alan); let marked = null, sonKod = null;
+  const kaydir = () => { gut.scrollTop = ta.scrollTop; boya.scrollTop = ta.scrollTop; boya.scrollLeft = ta.scrollLeft; };
+  const renkle = () => { const v = ta.value; if (v === sonKod) return; sonKod = v; const acik = v.length < 150000; alan.classList.toggle('boyali', acik); if (acik) { try { boya.innerHTML = sxBoya(v) + '\n'; } catch (e) { alan.classList.remove('boyali'); } } };
+  const upd = () => { const n = ta.value.split('\n').length; let s = ''; for (let k = 1; k <= n; k++) s += (k === marked ? '▶' : '') + k + '\n'; gut.textContent = s; renkle(); kaydir(); };
+  ta.addEventListener('input', upd); ta.addEventListener('scroll', kaydir); ta.addEventListener('focus', upd); setTimeout(upd, 0);
+  return { el, yenile: upd, mark(ln) { marked = ln; upd(); if (ln) { const pos = ta.value.split('\n').slice(0, ln - 1).join('\n').length + 1; ta.focus(); ta.setSelectionRange(pos, pos + (ta.value.split('\n')[ln - 1] || '').length); const lh = 19.5; ta.scrollTop = Math.max(0, (ln - 5) * lh); kaydir(); } } };
 }
 // Söz dizimi hatasının satırını bul (kodu çalıştırmadan, tarayıcının ayrıştırıcısıyla)
 function syntaxLine(js) {
@@ -362,8 +386,8 @@ function renderKod(p) {
   const root = $('secKod'); root.innerHTML = ''; p.kartlar = p.kartlar && p.kartlar.length ? p.kartlar : [{ id: 'ana', tip: 'Uno', kod: '' }];
   p.kartlar.forEach((b, i) => {
     const msg = h('div', { class: 'msg' }); const ta = h('textarea', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off' }); ta.value = b.kod || '';
-    ta.oninput = () => { b.kod = ta.value; saveProfiles(); }; ta.onkeydown = (e) => { if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); b.kod = ta.value; } };
-    const file = h('input', { type: 'file', accept: '.ino,.cpp,.c,.h,.txt', hidden: true }); file.onchange = () => { const f = file.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { ta.value = b.kod = String(r.result); saveProfiles(); toast(f.name + ' yüklendi'); }; r.readAsText(f); };
+    ta.oninput = () => { b.kod = ta.value; saveProfiles(); }; ta.onkeydown = (e) => { if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); b.kod = ta.value; saveProfiles(); ed.yenile(); } };
+    const file = h('input', { type: 'file', accept: '.ino,.cpp,.c,.h,.txt', hidden: true }); file.onchange = () => { const f = file.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { ta.value = b.kod = String(r.result); saveProfiles(); ed.yenile(); toast(f.name + ' yüklendi'); }; r.readAsText(f); };
     const ed = makeEditor(ta);
     const check = () => { try { const fakeM = { robots: [], eggs: [], time: 0, zoneOf: () => null }; const rb = new SIM.Robot(p, 'red', fakeM); rb.reset({ x: 1, y: 1, th: 0 }); const rt = new SIM.Runtime(fakeM, rb, i); SIM.compile(b.kod, rt.api()); const lw = SIM.lint(b.kod); if (lw.length) { msg.className = 'msg err'; msg.textContent = lw.slice(0, 6).map(l => `Satır ${l.line}: ${l.msg}`).join('\n') + '\n(Arduino IDE bu hatalarla derlemez; simülatör yine de çalıştırabilir.)'; ed.mark(lw[0].line); } else { msg.className = 'msg ok'; msg.textContent = 'Derlendi ✓ (söz dizimi doğru)'; ed.mark(null); } }
       catch (e) { const ln = e.js ? syntaxLine(e.js) : null; msg.className = 'msg err'; msg.textContent = e.message + (ln ? `\n→ yaklaşık satır ${ln}` : ''); ed.mark(ln); } };
@@ -390,7 +414,7 @@ function bolumle(root, anahtar, acikBaslar) {
     h2.classList.add('katla'); h2.setAttribute('role', 'button'); h2.tabIndex = 0; h2.setAttribute('aria-expanded', String(acik));
     const degis = () => { const a = c.classList.toggle('kapali') === false; h2.setAttribute('aria-expanded', String(a)); durum[ad] = a; LS.set('mebsim3_bolum_' + anahtar, JSON.stringify(durum)); };
     h2.onclick = degis; h2.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); degis(); } };
-    bar.append(h('button', { class: 'chip', on: { click: () => { if (c.classList.contains('kapali')) degis(); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }, ad)); }
+    bar.append(h('button', { class: 'chip', on: { click: () => { if (c.classList.contains('kapali')) degis(); c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); } } }, ad)); }
   root.prepend(bar);
 }
 function renderMekanik(p) {
@@ -721,7 +745,7 @@ async function loadLibs() {
   const RAPIER = Rm.default && Rm.default.init ? Rm.default : Rm; await RAPIER.init(); return { THREE, RAPIER };
 }
 async function setEngine(mode) {
-  running = false; $('bPause').textContent = '⏸ Duraklat'; $('bPause').disabled = true; /* maç başlamadan ikinci bir "Başlat" görünmesin */ use3d = mode === '3d' && !!libs; $('sEngine').value = use3d ? '3d' : '2d'; LS.set('mebsim3_motor', $('sEngine').value);
+  running = false; $('bPause').textContent = '⏸︎ Duraklat'; $('bPause').disabled = true; /* maç başlamadan ikinci bir "Başlat" görünmesin */ use3d = mode === '3d' && !!libs; $('sEngine').value = use3d ? '3d' : '2d'; LS.set('mebsim3_motor', $('sEngine').value);
   MatchClass = use3d ? Match3D : Match; $('v3').style.display = use3d ? 'block' : 'none'; cv.style.display = use3d ? 'none' : 'block'; $('camWrap').style.display = use3d ? '' : 'none'; $('qWrap').style.display = use3d ? '' : 'none';
   await buildMatch(); if (use3d) { view3d.resize(); view3d.setMode($('sCam').value); view3d.focus = focusRobot(); }
 }
