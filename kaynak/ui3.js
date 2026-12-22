@@ -558,7 +558,7 @@ function calibCard(p, M, rerender) {
   const real = () => ({ duz: { pwm: +O.duz_pwm || 200, sure: +O.duz_sure || 1, olcum: +O.duz_cm || 0 }, don: { pwm: +O.don_pwm || 170, sure: +O.don_sure || 1, olcum: Math.abs(+O.don_der || 0) } });
   const engines = () => [['2B', Match]].concat(Match3D ? [['3B', Match3D]] : []);
   const simRow = (name, MC, kal) => { const r = real(); const a = SIM.measureMotion(p, MC, { tip: 'duz', pwm: r.duz.pwm, sure: r.duz.sure }, kal || { hiz_carpani: 1, donus_direnci: 0 }); const b = SIM.measureMotion(p, MC, { tip: 'don', pwm: r.don.pwm, sure: r.don.sure }, kal || { hiz_carpani: 1, donus_direnci: 0 });
-    const pct = (s, g) => g ? ` (gerçeğin %${Math.round(s / g * 100)}'i)` : ''; return `${name}: düz ${a.ileri_cm.toFixed(1)} cm${pct(a.ileri_cm, r.duz.olcum)}, dönüş ${Math.abs(b.aci_der).toFixed(0)}°${pct(Math.abs(b.aci_der), r.don.olcum)}`; };
+    const pct = (s, g) => g ? ` (gerçeğin ${SIM.yuzdeEk(s / g * 100)})` : ''; return `${name}: düz ${a.ileri_cm.toFixed(1)} cm${pct(a.ileri_cm, r.duz.olcum)}, dönüş ${Math.abs(b.aci_der).toFixed(0)}°${pct(Math.abs(b.aci_der), r.don.olcum)}`; };
   const busy = (fn) => { out.className = 'msg'; out.textContent = 'Hesaplanıyor…'; setTimeout(() => { try { fn(); } catch (e) { out.className = 'msg err'; out.textContent = 'Hata: ' + e.message; } }, 30); };
   return card('Gerçek robotla eşleştir (kalibrasyon)',
     h('p', { class: 'hint' }, 'Simülasyondaki robotun gerçeği kadar hızlı gidip dönmesi için: 1) "Ölçüm kodu"nu robota yükle. 2) Robot 1 sn düz gidip durur, sonra yerinde 1 sn sola döner. Gittiği mesafeyi (cm) ve döndüğü açıyı (derece, tam tur = 360) ölç. 3) Buraya yaz ve "Otomatik eşleştir"e bas. En iyi sonuç için yarışma zemininde (sunta) ve dolu pille ölç.'),

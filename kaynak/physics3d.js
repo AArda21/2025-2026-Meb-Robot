@@ -137,6 +137,8 @@ function makeMatch3D(R) {
       }
       if (this.tekYon.size && this.evq) this.world.step(this.evq, this.hooks); else this.world.step();
       for (const rb of this.robots) this.syncRobot(rb);
+      /* duvara çarpma sayacı (2B ile aynı: 0,4 sn'den sık gelenler tek çarpma); her 5 adımda bir bakılır */
+      if (((this._dwN = (this._dwN || 0) + 1) % 5) === 0) { try { for (const h of this.wallColliders) { const wc = this.world.getCollider(h); this.world.contactPairsWith(wc, (o) => { const rb = this.robotByCollider.get(o.handle); if (!rb) return; let var_ = false; this.world.contactPair(wc, o, (man) => { if (man.numContacts() > 0) var_ = true; }); if (var_) { if (!rb._wallHitT || this.time - rb._wallHitT > 0.4) rb.stats.wallHits++; rb._wallHitT = this.time; } }); } } catch (e) { } }
       this.syncEggs();
       this.time += dt; this.afterStep(dt);
       for (const e of this.eggs) if (e.gone && e.body) { try { this.world.removeRigidBody(e.body); } catch (er) { } e.body = null; }

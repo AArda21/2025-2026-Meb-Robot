@@ -95,3 +95,8 @@ const SENSOR_TYPES = {
   'SHARP_IR': { ad: 'Sharp GP2Y0A21 mesafe', pins: ['pin'], ip: 'analog mesafe' },
   'BUTON': { ad: 'Buton / anahtar', pins: ['pin'], ip: 'deger: HIGH, LOW, KIRMIZIDA_HIGH, MAVIDE_HIGH' },
 };
+
+/* Yüzde ekleri (Türkçe ses uyumu): yuzdeEk(77) → "%77'si", yuzdeEk(26, 'nda') → "%26'sında". Sayının okunuşundaki son kelimeye göre. */
+function yuzdeEk(n, hal) { n = Math.round(Math.abs(+n) || 0); const b = n % 10, o = Math.floor(n / 10) % 10;
+  const iy = { 0: 'ı', 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u' }, io = { 1: 'u', 2: 'si', 3: 'u', 4: 'ı', 5: 'si', 6: 'ı', 7: 'i', 8: 'i', 9: 'ı' };
+  let e = n === 0 ? 'ı' : b ? iy[b] : o ? io[o] : 'ü'; if (hal === 'nda') e += { 'ı': 'nda', 'i': 'nde', 'si': 'nde', 'sı': 'nda', 'u': 'nda', 'ü': 'nde' }[e]; return `%${n}'${e}`; }

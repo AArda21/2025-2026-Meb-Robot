@@ -260,6 +260,8 @@ details.diger{position:relative}details.diger>summary{list-style:none;cursor:poi
 .video-olcum{max-width:720px}.video-tuval{display:block;width:100%;height:auto;background:#000;border-radius:12px;touch-action:manipulation;cursor:crosshair;margin:8px 0}.video-grafik svg{display:block}.video-grafik{overflow:hidden;display:block;width:100%;border:1px solid var(--cizgi);border-radius:12px;margin:8px 0}.video-ozet{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}.video-ozet div{border:1px solid var(--cizgi);background:var(--yuzey-2);border-radius:var(--r-sm);padding:8px 10px}.video-ozet b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.video-ozet span{font-size:12px;color:var(--soluk)}.video-olcum ul{margin:4px 0 8px 18px;padding:0}.video-olcum input[type=range]{width:100%}
 /* hareket azaltma tercihi */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}.btn:active{transform:none}}
+/* V4.12: telefonda onay kutularının dokunma alanı en az 44 px (etiketin tamamı dokunulabilir) */
+@media (pointer: coarse) { label:has(> input[type=checkbox]) { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; } input[type=checkbox] { width: 22px; height: 22px; } }
 </style>
 </head>
 <body>

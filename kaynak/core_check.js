@@ -71,7 +71,7 @@ function staticChecks(profile) {
       if (ratio > 2) add('Mekanik', 'warn', `Sert kalkış/frende robot öne-arkaya kalkabilir: ağırlık merkezi ${cmS(rb.comZ)} yüksekte ve teker eksenine sadece ${cmS(d)} uzakta. Ağırlığı sarhoş tekere doğru kaydırmayı düşün.`);
       else if (ratio > 1) add('Mekanik', 'info', `Ani kalkış/frende robot hafifçe yalpalayabilir (ağırlık merkezi teker eksenine ${cmS(d)} yakın).`);
       else add('Mekanik', 'ok', 'Ağırlık merkezi tekerler ile sarhoş teker arasında, devrilme riski düşük.'); }
-    if (rb.loadFrac < 0.5) add('Mekanik', 'warn', `Ağırlığın sadece %${(rb.loadFrac * 100).toFixed(0)}'i tekerlerde: tutunma zayıf, patinaj yapar.`);
+    if (rb.loadFrac < 0.5) add('Mekanik', 'warn', `Ağırlığın sadece ${yuzdeEk(rb.loadFrac * 100)} tekerlerde: tutunma zayıf, patinaj yapar.`);
   }
   const solid = rb.parts.filter(p => p.solid);
   for (const p of rb.parts) if (!p.auto && p.z0 < -0.0005) add('Mekanik', 'err', `'${p.name}' yerin altına iniyor (z0 = ${cmS(p.z0)}): zemine sürter.`);
@@ -304,7 +304,7 @@ function runTrial(profile, MatchClass, opts = {}) {
       }
       const st = rb.stats;
       if (st.stuckT > 1.5) add('Hareket', 'warn', `Motorlar dönerken robot ${st.stuckT.toFixed(1)} sn boyunca yerinde saydı (duvara/yumurtaya sıkıştı ya da güç yetmedi).`);
-      if (st.driveT > 0.5 && st.slipT / st.driveT > 0.2) add('Hareket', 'warn', `Sürüş süresinin %${(st.slipT / st.driveT * 100).toFixed(0)}'inde tekerler patinaj yaptı.`);
+      if (st.driveT > 0.5 && st.slipT / st.driveT > 0.2) add('Hareket', 'warn', `Sürüş süresinin ${yuzdeEk(st.slipT / st.driveT * 100, 'nda')} tekerler patinaj yaptı.`);
       if (st.wallHits) add('Hareket', st.wallHits > 4 ? 'warn' : 'info', `Duvara ${st.wallHits} kez çarptı.`);
       if (st.maxTilt > 25) add('Hareket', 'err', `Robot ${st.maxTilt.toFixed(0)}° eğildi — devrilme!`); else if (st.maxTilt > 8) add('Hareket', 'warn', `Robot hareket ederken ${st.maxTilt.toFixed(0)}° eğiliyor.`);
       const moved = m.eggs.filter((e, i) => e.gone || Math.hypot(e.x - eggs0[i][0], e.y - eggs0[i][1]) > 0.03).length; add('Hareket', 'info', `${moved} yumurtaya dokunup yerinden oynattı. Puan: ${m.score()[team]}.`); { const B = rb.battery; if (B) add('Devre', B.Vmin < B.nom * 0.7 ? 'warn' : 'info', `Pil: en yüksek akım ${B.Imax.toFixed(1)} A, en düşük gerilim ${B.Vmin.toFixed(2)} V (nominal ${B.nom.toFixed(1)} V), ${Math.round(B.usedAh * 1000)} mAh harcandı.` + (B.Vmin < B.nom * 0.7 ? ' Gerilim çok düşüyor: Arduino resetlenebilir, motorlar güçsüz kalır. Daha güçlü (düşük iç dirençli) pil kullan.' : '')); }
@@ -464,6 +464,6 @@ function gerceklikKontrolu(profile) {
   }
   return { maddeler, eksik: maddeler.filter(x => !x.varMi).length, toplam: maddeler.length };
 }
-return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, tekYonIceride, lastikCoz, tekerYukleri, LASTIK, rgb2hsv, renkLekesi, homografi, homografiUygula, olcekKur, iziAnalizEt, izMetni, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
+return { gerceklikKontrolu, airImpulse, hareketIziniOku, hareketIziniKarsilastir, hazneTaslagi, hazneDogrula, sensorOlcumPlani, sensorOlcumleriniOku, BATTERIES, floorMu, yuzdeEk, tekYonIceride, lastikCoz, tekerYukleri, LASTIK, rgb2hsv, renkLekesi, homografi, homografiUygula, olcekKur, iziAnalizEt, izMetni, calibYaw, measureMotion, autoCalibrate, calibSketch, lint, CAL_COLORS, CALKEY, SURF_EXPORT: SURF, parseOBJ, parseGLTF, parseModel, transformModel, guessRole, RULES, RULESETS, SURF, BOARDS, TIRES, MOTORS, DRIVERS, SENSOR_TYPES, Match, Robot, Runtime, Sensors, transpile, compile, trError, stripJsonComments, resolvePin, keyLabel, pinLabel, boardOf, staticChecks, runTrial, parseNetlist, parseSTL, transformSTL, deepCopy, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;

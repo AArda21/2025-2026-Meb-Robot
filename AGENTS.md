@@ -196,6 +196,7 @@ Yeni profil alanları (genel, her robot kullanabilir):
 - Yük: duruş dağılımı + süzülmüş ivmeden yük aktarımı (h = `comZ`); bir teker yükü 0'a inerse `rb.havada`.
 - 3B: Rapier teker küresi **sürtünmesiz** (sadece taşır), yük 2B ile aynı modelden; Rapier'den yalnız teker–zemin teması (havalanma) okunur. Lastik itkileri şasiye temas noktasında `applyImpulseAtPoint`. Şasi z-ataleti `rb.inertia`'ya eşitlenir (düzlemsel vekil aynı ataleti kullanıyor). Rapier 0.12'nin bildirdiği temas itkisi toplamı ağırlığın ~yarısı çıkıyor ve 4 tekerli katı şasiyi çapraz tekerlere keyfi yüklüyor — bu yüzden yük için kullanılmadı.
 - Sarı TT kitinde (4 TT + L298N) dönüş PWM'i 235'e çıkarıldı (170'te yerinde dönemiyor).
+- Bilinen 2B↔3B farkı: `kirmizi_kizak` dönüşte 3B %17 daha az döner — süpürge plakası zeminden 2,5 mm yukarıda, 3B'de gövde eğilince sürtüyor (2B'de zemin teması yok). Gerçek geometri etkisi, hata sayılmadı. 3B duvar çarpması da artık sayılıyor (`stats.wallHits`). Türkçe yüzde ekleri için `yuzdeEk(n, 'nda')` (core_head.js).
 - Test: `hizli_test.js` 15. bölüm; 2B↔3B: `test/karsilastir_2b3b.mjs`. Ajan tanımları: `.claude/agents/fizik-dogrulayici.md`, `arayuz-denetci.md`.
 ## V4.12 3B görüntü (view3d.js)
 
